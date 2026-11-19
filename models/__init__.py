@@ -22,3 +22,4 @@ from . import apu_survey_passw_wizard
 from . import mail_compose_message
 from . import res_partner_bank
 from . import approval_request
+from . import account_move_inherit
