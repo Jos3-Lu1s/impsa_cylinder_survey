@@ -71,6 +71,7 @@ Integración con procesos:
         "views/apu_survey_margins_views.xml",
         "views/crm_stage_change.xml",
         "views/res_partner_bank_views.xml",
+        "views/account_move_inherit_view.xml",
     ],
     "assets": {
         "web.assets_backend": [
