@@ -276,6 +276,23 @@ class SaleOrderSmart(models.Model):
             entregas = order.picking_ids.filtered(lambda p: p.state != "cancel")
             entrega_pendiente = not entregas or any(p.state != "done" for p in entregas)
             order.x_bloquear_factura = es_material_linea and entrega_pendiente
+            
+            
+    # ══ NUEVO: AVISO ENTREGA PENDIENTE DE VALIDAR ══════════════════
+
+    entrega_pendiente = fields.Boolean(
+        string="Entrega pendiente de validar",
+        compute="_compute_entrega_pendiente",
+    )
+
+    @api.depends("state", "picking_ids.state", "picking_ids.picking_type_code")
+    def _compute_entrega_pendiente(self):
+        for order in self:
+            entregas = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == "outgoing"
+                and p.state not in ("done", "cancel")
+            )
+            order.entrega_pendiente = order.state == "sale" and bool(entregas)
 
 
 # ══ NUEVO: FOLIO ORDV EN LA ENTREGA ═════════════════════════════════
@@ -375,3 +392,4 @@ class StockMove(models.Model):
         res = super()._assign_picking()
         self.picking_id._asignar_folio()
         return res
+
