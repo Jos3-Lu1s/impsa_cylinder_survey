@@ -37,6 +37,7 @@ Integración con procesos:
         "mrp",
         "hr",  #'approvals'
         "account",
+        "l10n_mx_edi_landing",
     ],
     "data": [
         "security/security.xml",
@@ -72,6 +73,7 @@ Integración con procesos:
         "views/crm_stage_change.xml",
         "views/res_partner_bank_views.xml",
         "views/account_move_inherit_view.xml",
+        "views/stock_landed_cost_inherit_views.xml",
     ],
     "assets": {
         "web.assets_backend": [

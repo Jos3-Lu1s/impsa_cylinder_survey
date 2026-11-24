@@ -1,0 +1,16 @@
+<?xml version ="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_stock_landed_cost_form_inherit_port_of_entry" model="ir.ui.view">
+        <field name="name">stock.landed.cost.form.inherit.port.of.entry</field>
+        <field name="model">stock.landed.cost</field>
+        <field name="inherit_id" ref="stock_landed_costs.view_stock_landed_cost_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='l10n_mx_edi_customs_number']" position="after">
+                <field name="port_of_entry"
+                        invisible="'MX' not in fiscal_country_codes"
+                        readonly="state != 'draft'"
+                        required="l10n_mx_edi_customs_number" />
+            </xpath>
+        </field>
+    </record>
+</odoo>
