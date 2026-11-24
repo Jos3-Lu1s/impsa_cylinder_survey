@@ -259,103 +259,107 @@
                             </td>
                             <td>
                                 <div class="desc" t-out="l['desc']"/>
-                                <div t-if="l['customs']" class="sub">Pedimento: <t t-out="l['customs']"/>
-                                </div>
-                            </td>
-                            <td class="r">
-                                <div t-out="l['price_unit']"/>
-                                <div t-if="l['discount']" class="sub">Desc. <t t-out="l['discount']"/>
-                                </div>
-                            </td>
-                            <td class="r" t-out="l['subtotal']"/>
-                        </tr>
-                    </t>
-                </tbody>
-            </table>
-
-            <!-- ===== Totales ===== -->
-            <div class="totals-wrap">
-                <table class="o_ignore_layout_styling totals">
-                    <tr>
-                        <td>Subtotal:</td>
-                        <td class="v" t-out="v['subtotal']"/>
+                                <div t-foreach="l['pedimentos']" t-as="p" class="sub">Pedimento: <t t-out="p['numero']"/>
+                                <span t-if="p['aduana']" style="margin-left: 30px;">Aduana: <t t-out="p['aduana']"/>
+                                </span>
+                                <span t-if="p['fecha']" style="margin-left: 30px;">Fecha: <t t-out="p['fecha']"/>
+                                </span>
+                            </div>
+                        </td>
+                        <td class="r">
+                            <div t-out="l['price_unit']"/>
+                            <div t-if="l['discount']" class="sub">Desc. <t t-out="l['discount']"/>
+                            </div>
+                        </td>
+                        <td class="r" t-out="l['subtotal']"/>
                     </tr>
-                    <tr t-foreach="v['taxes']" t-as="tax">
-                        <td>
-                            <t t-out="tax['name']"/>
-:</td>
-                        <td class="v" t-out="tax['amount']"/>
-                    </tr>
-                    <tr>
-                        <td>TOTAL:</td>
-                        <td class="v" t-out="v['total']"/>
-                    </tr>
-                </table>
-                <div class="letra" t-out="v['total_letra']"/>
-            </div>
-
-            <!-- ===== Cadena original, QR y sellos (solo si está timbrada) ===== -->
-            <div t-if="v['cadena'] or v['sello'] or v['qr_src']" class="sat">
-                <t t-if="v['cadena']">
-                    <div class="band">Cadena original del complemento de certificación digital del SAT:</div>
-                    <div class="mono" t-out="v['cadena']"/>
                 </t>
-                <table class="o_ignore_layout_styling">
-                    <tr>
-                        <td t-if="v['qr_src']" style="width: 24%; padding-top: 2px;">
-                            <img class="qr" t-att-src="v['qr_src']"/>
-                        </td>
-                        <td>
-                            <t t-if="v['sello']">
-                                <div class="band">Sello digital del Emisor:</div>
-                                <div class="mono" t-out="v['sello']"/>
-                            </t>
-                            <t t-if="v['sello_sat']">
-                                <div class="band">Sello digital del SAT:</div>
-                                <div class="mono" t-out="v['sello_sat']"/>
-                            </t>
-                        </td>
-                    </tr>
-                </table>
-            </div>
-        </div>
+            </tbody>
+        </table>
 
-        <!-- ===== Pie de página (se repite en cada hoja) ===== -->
-        <div class="footer impsa-inv impsa-inv-footer">
-            <t t-call="impsa_cylinder_survey.report_invoice_cfdi_styles"/>
-            <table class="o_ignore_layout_styling leyenda">
+        <!-- ===== Totales ===== -->
+        <div class="totals-wrap">
+            <table class="o_ignore_layout_styling totals">
                 <tr>
-                    <td style="width: 55%;">Este documento es una representación impresa de un CFDI</td>
-                    <td style="width: 32%;"/>
-                    <td style="width: 13%;"/>
+                    <td>Subtotal:</td>
+                    <td class="v" t-out="v['subtotal']"/>
+                </tr>
+                <tr t-foreach="v['taxes']" t-as="tax">
+                    <td>
+                        <t t-out="tax['name']"/>
+:</td>
+                    <td class="v" t-out="tax['amount']"/>
                 </tr>
                 <tr>
-                    <td class="c">
-                        <t t-if="v['leyenda_pago']" t-out="v['leyenda_pago']"/>
+                    <td>TOTAL:</td>
+                    <td class="v" t-out="v['total']"/>
+                </tr>
+            </table>
+            <div class="letra" t-out="v['total_letra']"/>
+        </div>
+
+        <!-- ===== Cadena original, QR y sellos (solo si está timbrada) ===== -->
+        <div t-if="v['cadena'] or v['sello'] or v['qr_src']" class="sat">
+            <t t-if="v['cadena']">
+                <div class="band">Cadena original del complemento de certificación digital del SAT:</div>
+                <div class="mono" t-out="v['cadena']"/>
+            </t>
+            <table class="o_ignore_layout_styling">
+                <tr>
+                    <td t-if="v['qr_src']" style="width: 24%; padding-top: 2px;">
+                        <img class="qr" t-att-src="v['qr_src']"/>
                     </td>
-                    <td class="r" style="padding-right: 14px;">No. página / Páginas totales</td>
-                    <td class="c" style="font-weight: normal;">
-                        <span class="page"/>
- /                        <span class="topage"/>
+                    <td>
+                        <t t-if="v['sello']">
+                            <div class="band">Sello digital del Emisor:</div>
+                            <div class="mono" t-out="v['sello']"/>
+                        </t>
+                        <t t-if="v['sello_sat']">
+                            <div class="band">Sello digital del SAT:</div>
+                            <div class="mono" t-out="v['sello_sat']"/>
+                        </t>
                     </td>
                 </tr>
             </table>
-            <div class="company">
-                <div class="name">
-                    <t t-out="v['emisor']['name']"/>
-                    <span t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/>
-                    </span>
-                </div>
-                <div t-if="v['emisor']['street'] or v['emisor']['city']">
-                    <t t-out="', '.join(x for x in [v['emisor']['street'], v['emisor']['city']] if x)"/>
-                </div>
-                <div>
-                    <t t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/>
-                    </t>
-                    <t t-out="v['emisor']['email_web']"/>
-                </div>
+        </div>
+    </div>
+
+    <!-- ===== Pie de página (se repite en cada hoja) ===== -->
+    <div class="footer impsa-inv impsa-inv-footer">
+        <t t-call="impsa_cylinder_survey.report_invoice_cfdi_styles"/>
+        <table class="o_ignore_layout_styling leyenda">
+            <tr>
+                <td style="width: 55%;">Este documento es una representación impresa de un CFDI</td>
+                <td style="width: 32%;"/>
+                <td style="width: 13%;"/>
+            </tr>
+            <tr>
+                <td class="c">
+                    <t t-if="v['leyenda_pago']" t-out="v['leyenda_pago']"/>
+                </td>
+                <td class="r" style="padding-right: 14px;">No. página / Páginas totales</td>
+                <td class="c" style="font-weight: normal;">
+                    <span class="page"/>
+ /                    <span class="topage"/>
+                </td>
+            </tr>
+        </table>
+        <div class="company">
+            <div class="name">
+                <t t-out="v['emisor']['name']"/>
+                <span t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/>
+                </span>
+            </div>
+            <div t-if="v['emisor']['street'] or v['emisor']['city']">
+                <t t-out="', '.join(x for x in [v['emisor']['street'], v['emisor']['city']] if x)"/>
+            </div>
+            <div>
+                <t t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/>
+                </t>
+                <t t-out="v['emisor']['email_web']"/>
             </div>
         </div>
-    </template>
+    </div>
+</template>
 
 </odoo>
