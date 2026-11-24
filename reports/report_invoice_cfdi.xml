@@ -8,9 +8,7 @@
          ============================================================= -->
     <template id="report_invoice_cfdi_hook" inherit_id="account.report_invoice">
         <xpath expr="//t[@t-call='account.report_invoice_document']" position="after">
-            <t t-elif="o._get_name_invoice_report() == 'impsa_cylinder_survey.report_invoice_document_cfdi'"
-               t-call="impsa_cylinder_survey.report_invoice_document_cfdi"
-               t-lang="lang"/>
+            <t t-elif="o._get_name_invoice_report() == 'impsa_cylinder_survey.report_invoice_document_cfdi'" t-call="impsa_cylinder_survey.report_invoice_document_cfdi" t-lang="lang"/>
         </xpath>
     </template>
 
@@ -98,8 +96,7 @@
 
         <div class="header"/>
 
-        <div class="article impsa-inv" t-att-data-oe-model="o._name" t-att-data-oe-id="o.id"
-             t-att-data-oe-lang="o.env.context.get('lang')">
+        <div class="article impsa-inv" t-att-data-oe-model="o._name" t-att-data-oe-id="o.id" t-att-data-oe-lang="o.env.context.get('lang')">
             <t t-call="impsa_cylinder_survey.report_invoice_cfdi_styles"/>
 
             <!-- ===== Encabezado: logo / emisor / receptor / datos SAT ===== -->
@@ -114,19 +111,23 @@
                             <span class="folio blue" t-out="v['folio']"/>
                         </div>
                         <div class="emisor">
-                            <div t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/></div>
+                            <div t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/>
+                            </div>
                             <div t-if="v['emisor']['street']" t-out="v['emisor']['street']"/>
                             <div t-if="v['emisor']['city']" t-out="v['emisor']['city']"/>
-                            <div t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/></div>
+                            <div t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/>
+                            </div>
                             <div t-if="v['emisor']['email_web']" t-out="v['emisor']['email_web']"/>
                         </div>
                     </td>
                 </tr>
                 <tr>
                     <td class="receptor">
-                        <div class="band">Facturado a: <span class="rfc" t-out="v['receptor']['rfc']"/></div>
+                        <div class="band">Facturado a: <span class="rfc" t-out="v['receptor']['rfc']"/>
+                        </div>
                         <div class="blue" style="padding: 2px 0 10px 0; font-size: 9pt;" t-out="v['receptor']['name']"/>
-                        <div t-if="v['receptor']['contact']">At'n: <t t-out="v['receptor']['contact']"/></div>
+                        <div t-if="v['receptor']['contact']">At'n: <t t-out="v['receptor']['contact']"/>
+                        </div>
                         <div t-if="v['receptor']['street']" t-out="v['receptor']['street']"/>
                         <div t-if="v['receptor']['street2']" t-out="v['receptor']['street2']"/>
                         <table class="o_ignore_layout_styling" style="width: 85%;">
@@ -155,13 +156,25 @@
                             </tr>
                         </table>
                         <table class="o_ignore_layout_styling kv">
-                            <tr t-if="v['lugar_expedicion']"><td class="k">Lugar de expedición:</td><td t-out="v['lugar_expedicion']"/></tr>
+                            <tr t-if="v['lugar_expedicion']">
+                                <td class="k">Lugar de expedición:</td>
+                                <td t-out="v['lugar_expedicion']"/>
+                            </tr>
                             <tr t-if="v['fecha_cert']">
                                 <td class="k">Fecha de certificación:</td>
-                                <td><t t-out="v['fecha_cert']"/><span style="margin-left: 25px;" t-out="v['hora_cert']"/></td>
+                                <td>
+                                    <t t-out="v['fecha_cert']"/>
+                                    <span style="margin-left: 25px;" t-out="v['hora_cert']"/>
+                                </td>
                             </tr>
-                            <tr t-if="v['num_proveedor']"><td class="k">Número de proveedor:</td><td t-out="v['num_proveedor']"/></tr>
-                            <tr t-if="v['orden_compra']"><td class="k">Orden de compra:</td><td t-out="v['orden_compra']"/></tr>
+                            <tr t-if="v['num_proveedor']">
+                                <td class="k">Número de proveedor:</td>
+                                <td t-out="v['num_proveedor']"/>
+                            </tr>
+                            <tr t-if="v['orden_compra']">
+                                <td class="k">Orden de compra:</td>
+                                <td t-out="v['orden_compra']"/>
+                            </tr>
                         </table>
                     </td>
                 </tr>
@@ -174,21 +187,45 @@
                     <tr>
                         <td>
                             <table class="o_ignore_layout_styling extra-grid">
-                                <tr t-if="v['uso_cfdi']"><td class="k" style="width: 42%;">Uso del CFDI:</td><td class="r" t-out="v['uso_cfdi']"/></tr>
-                                <tr t-if="v['condiciones_pago']"><td class="k">Condiciones de pago:</td><td class="r" t-out="v['condiciones_pago']"/></tr>
-                                <tr t-if="v['metodo_pago']"><td class="k">Método de pago:</td><td class="r" t-out="v['metodo_pago']"/></tr>
-                                <tr t-if="v['forma_pago']"><td class="k">Forma de pago:</td><td class="r" t-out="v['forma_pago']"/></tr>
+                                <tr t-if="v['uso_cfdi']">
+                                    <td class="k" style="width: 42%;">Uso del CFDI:</td>
+                                    <td class="r" t-out="v['uso_cfdi']"/>
+                                </tr>
+                                <tr t-if="v['condiciones_pago']">
+                                    <td class="k">Condiciones de pago:</td>
+                                    <td class="r" t-out="v['condiciones_pago']"/>
+                                </tr>
+                                <tr t-if="v['metodo_pago']">
+                                    <td class="k">Método de pago:</td>
+                                    <td class="r" t-out="v['metodo_pago']"/>
+                                </tr>
+                                <tr t-if="v['forma_pago']">
+                                    <td class="k">Forma de pago:</td>
+                                    <td class="r" t-out="v['forma_pago']"/>
+                                </tr>
                             </table>
                         </td>
                         <td style="padding-left: 14px;">
                             <table class="o_ignore_layout_styling extra-grid">
                                 <tr t-if="v['fecha_emision']">
                                     <td class="k" style="width: 42%;">Fecha de emisión:</td>
-                                    <td class="blue c"><t t-out="v['fecha_emision']"/><span style="margin-left: 30px;" t-out="v['hora_emision']"/></td>
+                                    <td class="blue c">
+                                        <t t-out="v['fecha_emision']"/>
+                                        <span style="margin-left: 30px;" t-out="v['hora_emision']"/>
+                                    </td>
                                 </tr>
-                                <tr t-if="v['cert_emisor']"><td class="k">Certificado emisor:</td><td class="c" t-out="v['cert_emisor']"/></tr>
-                                <tr t-if="v['cert_sat']"><td class="k">Certificado SAT:</td><td class="c" t-out="v['cert_sat']"/></tr>
-                                <tr t-if="v['tipo_comprobante']"><td class="k">Tipo de Comprobante:</td><td class="c" t-out="v['tipo_comprobante']"/></tr>
+                                <tr t-if="v['cert_emisor']">
+                                    <td class="k">Certificado emisor:</td>
+                                    <td class="c" t-out="v['cert_emisor']"/>
+                                </tr>
+                                <tr t-if="v['cert_sat']">
+                                    <td class="k">Certificado SAT:</td>
+                                    <td class="c" t-out="v['cert_sat']"/>
+                                </tr>
+                                <tr t-if="v['tipo_comprobante']">
+                                    <td class="k">Tipo de Comprobante:</td>
+                                    <td class="c" t-out="v['tipo_comprobante']"/>
+                                </tr>
                             </table>
                         </td>
                     </tr>
@@ -216,14 +253,19 @@
                         </tr>
                         <tr t-else="">
                             <td class="c" t-out="l['qty']"/>
-                            <td class="c" t-out="l['uom']"/>
+                            <td class="c">
+                                <div t-out="l['uom']"/>
+                                <div t-if="l['uom_sat']" class="sub" t-out="l['uom_sat']"/>
+                            </td>
                             <td>
-                                <div class="desc"><t t-if="l['sat_code']"><t t-out="l['sat_code']"/> </t><t t-out="l['name']"/></div>
-                                <div t-if="l['customs']" class="sub">Pedimento: <t t-out="l['customs']"/></div>
+                                <div class="desc" t-out="l['desc']"/>
+                                <div t-if="l['customs']" class="sub">Pedimento: <t t-out="l['customs']"/>
+                                </div>
                             </td>
                             <td class="r">
                                 <div t-out="l['price_unit']"/>
-                                <div t-if="l['discount']" class="sub">Desc. <t t-out="l['discount']"/></div>
+                                <div t-if="l['discount']" class="sub">Desc. <t t-out="l['discount']"/>
+                                </div>
                             </td>
                             <td class="r" t-out="l['subtotal']"/>
                         </tr>
@@ -234,11 +276,20 @@
             <!-- ===== Totales ===== -->
             <div class="totals-wrap">
                 <table class="o_ignore_layout_styling totals">
-                    <tr><td>Subtotal:</td><td class="v" t-out="v['subtotal']"/></tr>
-                    <tr t-foreach="v['taxes']" t-as="tax">
-                        <td><t t-out="tax['name']"/>:</td><td class="v" t-out="tax['amount']"/>
+                    <tr>
+                        <td>Subtotal:</td>
+                        <td class="v" t-out="v['subtotal']"/>
                     </tr>
-                    <tr><td>TOTAL:</td><td class="v" t-out="v['total']"/></tr>
+                    <tr t-foreach="v['taxes']" t-as="tax">
+                        <td>
+                            <t t-out="tax['name']"/>
+:</td>
+                        <td class="v" t-out="tax['amount']"/>
+                    </tr>
+                    <tr>
+                        <td>TOTAL:</td>
+                        <td class="v" t-out="v['total']"/>
+                    </tr>
                 </table>
                 <div class="letra" t-out="v['total_letra']"/>
             </div>
@@ -279,16 +330,28 @@
                     <td style="width: 13%;"/>
                 </tr>
                 <tr>
-                    <td class="c"><t t-if="v['leyenda_pago']" t-out="v['leyenda_pago']"/></td>
+                    <td class="c">
+                        <t t-if="v['leyenda_pago']" t-out="v['leyenda_pago']"/>
+                    </td>
                     <td class="r" style="padding-right: 14px;">No. página / Páginas totales</td>
-                    <td class="c" style="font-weight: normal;"><span class="page"/> / <span class="topage"/></td>
+                    <td class="c" style="font-weight: normal;">
+                        <span class="page"/>
+ /                        <span class="topage"/>
+                    </td>
                 </tr>
             </table>
             <div class="company">
-                <div class="name"><t t-out="v['emisor']['name']"/><span t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/></span></div>
-                <div t-if="v['emisor']['street'] or v['emisor']['city']"><t t-out="', '.join(x for x in [v['emisor']['street'], v['emisor']['city']] if x)"/></div>
+                <div class="name">
+                    <t t-out="v['emisor']['name']"/>
+                    <span t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/>
+                    </span>
+                </div>
+                <div t-if="v['emisor']['street'] or v['emisor']['city']">
+                    <t t-out="', '.join(x for x in [v['emisor']['street'], v['emisor']['city']] if x)"/>
+                </div>
                 <div>
-                    <t t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/> </t>
+                    <t t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/>
+                    </t>
                     <t t-out="v['emisor']['email_web']"/>
                 </div>
             </div>
