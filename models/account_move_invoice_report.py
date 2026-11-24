@@ -156,7 +156,56 @@ class AccountMove(models.Model):
         if name.lower().startswith('fin del'):
             return f'Pago a {name[0].lower()}{name[1:]}'
         return name
-
+    
+    
+    def _impsa_pedimentos(self, line):
+        """Pedimentos de la línea con su Fecha (la misma que usa Odoo en su PDF)
+        y su Aduana (Puerto de Entrada del Costo en destino)."""
+        import re
+        # Números de pedimento de la línea, igual que el PDF estándar de Odoo
+        if hasattr(line, "_l10n_mx_edi_get_custom_numbers"):
+            numeros = line._l10n_mx_edi_get_custom_numbers() or []
+        else:
+            customs = self._impsa_get(line, "l10n_mx_edi_customs_number", "")
+            numeros = [n.strip() for n in customs.split(",") if n.strip()]
+        if not numeros:
+            return []
+        # Fechas por pedimento, mismo método que usa Odoo ("Fecha de Pedimento")
+        fechas = {}
+        if hasattr(self, "_l10n_mx_edi_get_formatted_date_per_customs_number"):
+            try:
+                fechas = self._l10n_mx_edi_get_formatted_date_per_customs_number() or {}
+            except Exception:  # noqa: BLE001
+                fechas = {}
+        # Aduana: campo "Puerto de Entrada" del Costo en destino
+        LC = self.env["stock.landed.cost"].sudo() if "stock.landed.cost" in self.env else None
+        num_field = "l10n_mx_edi_customs_number"
+        aduana_field = None
+        if LC is not None:
+            aduana_field = next(
+                (n for n, f in LC._fields.items() if f.string == "Puerto de Entrada"), None
+            )
+        result = []
+        for numero in numeros:
+            fecha, _hora = self._impsa_split_dt(fechas.get(numero) or "")
+            aduana = ""
+            digits = re.sub(r"\D", "", numero)
+            if LC is not None and aduana_field and num_field in LC._fields and digits:
+                costs = LC.search([(num_field, "ilike", digits[-7:])], order="date desc")
+                cost = costs.filtered(
+                    lambda c: re.sub(r"\D", "", c[num_field] or "") == digits
+                ).sorted(lambda c: c.state != "done")[:1]
+                if cost:
+                    fld = cost._fields[aduana_field]
+                    val = cost[aduana_field]
+                    if fld.type == "many2one":
+                        val = val.display_name
+                    elif fld.type == "selection":
+                        val = dict(fld._description_selection(cost.env)).get(val, val)
+                    aduana = val or ""
+            result.append({"numero": numero, "aduana": aduana, "fecha": fecha})
+        return result
+    
     @staticmethod
     def _impsa_partner_address(partner):
         street = ", ".join(p for p in [partner.street, partner.street2] if p)
@@ -236,6 +285,7 @@ class AccountMove(models.Model):
                     "name": line.name or line.product_id.display_name or "",
                     "desc": " ".join(p for p in [prod_sat.code if prod_sat else "", line.name or line.product_id.display_name or ""] if p),
                     "customs": customs,
+                    "pedimentos": self._impsa_pedimentos(line),
                     "discount": f"{line.discount:g}%" if line.discount else "",
                     "price_unit": self._impsa_money(line.price_unit),
                     "subtotal": self._impsa_money(line.price_subtotal),
