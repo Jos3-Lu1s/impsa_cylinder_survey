@@ -37,7 +37,8 @@
         <field name="margin_right">10</field>
         <field name="header_spacing">0</field>
         <field name="header_line" eval="False"/>
-        <field name="dpi">90</field>
+        <field name="disable_shrinking" eval="True"/>
+        <field name="dpi">96</field>
     </record>
 
     <!-- Formato de corte: PDF directo desde la orden de venta (aparece en Imprimir) -->

@@ -52,6 +52,49 @@
                                 </t>
                             </tbody>
                         </table>
+
+                        <!-- Etiqueta de 10.00 cm x 7.60 cm con la misma información -->
+                        <div style="width: 10cm; height: 7.6cm; border: 1px solid #000; padding: 4px; margin-top: 0; overflow: hidden; page-break-before: always; page-break-inside: avoid; font-size: 9px; box-sizing: border-box;">
+                            <div style="text-align: center; margin-bottom: 3px;">
+                                <strong style="font-size: 12px;">IMPSA</strong>
+                                <strong style="font-size: 12px; margin-left: 8px;">Formato de corte</strong>
+                                <span style="margin-left: 8px;" t-field="o.date_order" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/>
+                            </div>
+                            <div style="margin-bottom: 3px;">
+                                <strong>Cliente:</strong>
+                                <span t-field="o.partner_id.name"/>
+                            </div>
+                            <table class="table table-bordered" style="border: 1px solid #000; table-layout: fixed; width: 100%; margin: 0; font-size: 8px;">
+                                <thead>
+                                    <tr>
+                                        <th class="text-center" style="padding: 2px;">Producto</th>
+                                        <th class="text-center" style="padding: 2px;">Folio cotización</th>
+                                        <th class="text-center" style="padding: 2px;">Metros vendidos</th>
+                                        <th class="text-center" style="padding: 2px;">Folio tubo</th>
+                                        <th class="text-center" style="padding: 2px;">Metros que tiene el tubo</th>
+                                        <th class="text-center" style="padding: 2px;">Metros restantes</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="o.order_line.filtered(lambda l: not l.display_type and l.product_id and l.product_id.type == 'consu')" t-as="line">
+                                        <tr>
+                                            <td style="padding: 2px;"><span t-field="line.product_id.display_name"/></td>
+                                            <td style="padding: 2px;">
+                                                <t t-set="folios" t-value="line.move_ids.picking_id.filtered(lambda p: p.state != 'cancel' and p.x_folio).mapped('x_folio')"/>
+                                                <span t-esc="', '.join(folios)"/>
+                                            </td>
+                                            <td class="text-end" style="padding: 2px;">
+                                                <span t-field="line.product_uom_qty" t-options="{'widget': 'float', 'precision': 2}"/>
+                                                <span t-field="line.product_uom_id.name"/>
+                                            </td>
+                                            <td style="height: 30px; padding: 2px;"></td>
+                                            <td style="height: 30px; padding: 2px;"></td>
+                                            <td style="height: 30px; padding: 2px;"></td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </t>
             </t>
