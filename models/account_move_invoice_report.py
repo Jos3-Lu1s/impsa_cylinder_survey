@@ -25,6 +25,16 @@ METODO_PAGO = {
     "PPD": "PPD - Pago en parcialidades o diferido",
 }
 
+UNIDADES_SAT = {
+    "H87": "Pieza", "EA": "Elemento", "XUN": "Unidad", "E48": "Unidad de servicio",
+    "ACT": "Actividad", "SET": "Conjunto", "KT": "Kit", "PR": "Par", "XLT": "Lote",
+    "XBX": "Caja", "XPK": "Paquete", "MTR": "Metro", "CMT": "Centímetro",
+    "MMT": "Milímetro", "INH": "Pulgada", "FOT": "Pie", "MTK": "Metro cuadrado",
+    "MTQ": "Metro cúbico", "KGM": "Kilogramo", "GRM": "Gramo", "TNE": "Tonelada",
+    "LBR": "Libra", "LTR": "Litro", "MLT": "Mililitro", "GLL": "Galón",
+    "HUR": "Hora", "DAY": "Día",
+}
+
 LEYENDA_PAGO = {
     "PUE": "*** PAGO EN UNA SOLA EXHIBICIÓN ***",
     "PPD": "*** PAGO EN PARCIALIDADES O DIFERIDO ***",
@@ -131,6 +141,22 @@ class AccountMove(models.Model):
             return ""
         return "\u200b".join(text[i : i + 2] for i in range(0, len(text), 2))
 
+    def _impsa_condiciones_pago(self):
+        """Texto de condiciones de pago a partir del plazo de pago de Odoo.
+        '30 días' -> 'Pago a 30 días'; 'Fin del siguiente mes' -> 'Pago a fin del
+        siguiente mes'; los demás ('Pago inmediato', '2/7 neto 30'...) tal cual."""
+        import re
+        name = (self.invoice_payment_term_id.name or '').strip()
+        if not name:
+            if self.invoice_date_due:
+                return f'Vence el {self.invoice_date_due.strftime("%d/%m/%Y")}'
+            return ''
+        if re.match(r'^\d+\s*d[ií]as', name, re.IGNORECASE):
+            return f'Pago a {name}'
+        if name.lower().startswith('fin del'):
+            return f'Pago a {name[0].lower()}{name[1:]}'
+        return name
+
     @staticmethod
     def _impsa_partner_address(partner):
         street = ", ".join(p for p in [partner.street, partner.street2] if p)
@@ -205,9 +231,10 @@ class AccountMove(models.Model):
                     "kind": "product",
                     "qty": f"{line.quantity:,.2f}",
                     "uom": uom.name or "",
-                    "uom_sat": uom_sat.name if uom_sat else "",
+                    "uom_sat": (UNIDADES_SAT.get(uom_sat.code) or uom_sat.name) if uom_sat else "",
                     "sat_code": prod_sat.code if prod_sat else "",
                     "name": line.name or line.product_id.display_name or "",
+                    "desc": " ".join(p for p in [prod_sat.code if prod_sat else "", line.name or line.product_id.display_name or ""] if p),
                     "customs": customs,
                     "discount": f"{line.discount:g}%" if line.discount else "",
                     "price_unit": self._impsa_money(line.price_unit),
@@ -275,7 +302,7 @@ class AccountMove(models.Model):
             "num_proveedor": self._impsa_get(self, "supplier_number", ""),
             "orden_compra": self._impsa_get(self, "customer_po", ""),
             "uso_cfdi": self._impsa_code_label(self, "l10n_mx_edi_usage"),
-            "condiciones_pago": self.invoice_payment_term_id.name or "",
+            "condiciones_pago": self._impsa_condiciones_pago(),
             "metodo_pago": METODO_PAGO.get(policy, policy),
             "forma_pago": f"{forma.code} - {forma.name}" if forma else "",
             "fecha_emision": fecha_emi,
