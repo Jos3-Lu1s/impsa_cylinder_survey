@@ -26,3 +26,4 @@ from . import account_move_invoice_report
 from . import approval_request
 from . import account_move_inherit
 from . import stock_landed_cost_inherit
+from . import account_move_invoice_branding
