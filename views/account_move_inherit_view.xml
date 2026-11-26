@@ -13,6 +13,16 @@
                         invisible="move_type != 'out_invoice'"
                         readonly="state != 'draft'"/>
             </xpath>
+            <!-- Incoterm y Comercio exterior obligatorios si el cliente no es de México -->
+            <xpath expr="//field[@name='invoice_incoterm_id']" position="before">
+                <field name="x_is_foreign_customer" invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='invoice_incoterm_id']" position="attributes">
+                <attribute name="required">move_type == 'out_invoice' and x_is_foreign_customer</attribute>
+            </xpath>
+            <xpath expr="//field[@name='l10n_mx_edi_external_trade_type']" position="attributes">
+                <attribute name="required">move_type == 'out_invoice' and x_is_foreign_customer</attribute>
+            </xpath>
         </field>
     </record>
 </odoo>
