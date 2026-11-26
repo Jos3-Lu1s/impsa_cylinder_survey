@@ -22,6 +22,18 @@
             </field>
         </record>
 
+        <!-- País obligatorio al guardar un contacto (campo principal del formulario) -->
+        <record id="view_partner_form_inherit_country_required" model="ir.ui.view">
+            <field name="name">partner.form.inherit.country.required</field>
+            <field name="model">res.partner</field>
+            <field name="inherit_id" ref="base.view_partner_form" />
+            <field name="arch" type="xml">
+                <xpath expr="(//field[@name='country_id'][hasclass('o_address_country')])[1]" position="attributes">
+                    <attribute name="required">1</attribute>
+                </xpath>
+            </field>
+        </record>
+
         <record id="view_res_partner_filter_inherit_code" model="ir.ui.view">
             <field name="name">res.partner.select.inherit.code</field>
             <field name="model">res.partner</field>
