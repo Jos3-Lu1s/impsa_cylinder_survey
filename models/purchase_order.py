@@ -30,6 +30,16 @@ class PurchaseCylinder(models.Model):
         string='Es mi turno de aprobar',
         compute='_compute_is_my_approval_turn'
     )
+    
+    def write(self, vals):
+        if 'survey_id' in vals:
+            for order in self:
+                if order.survey_id and vals['survey_id'] != order.survey_id.id:
+                    if not self.env.context.get('allow_survey_change'):
+                        raise UserError(_(
+                            "No puedes modificar la Orden de Trabajo porque la orden %s ya está relacionada a una."
+                        ) % order.name)
+        return super().write(vals)
 
     @api.model_create_multi
     def create(self, vals_list):
