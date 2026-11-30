@@ -463,6 +463,12 @@ class CylinderSurvey(models.Model):
     -------------------------'''
 
     # Restricción de seguridad para evitar errores de captura
+    @api.constrains('date', 'customer_date_delivery')
+    def _check_customer_date_delivery(self):
+        for record in self:
+            if record.date and record.customer_date_delivery and record.customer_date_delivery <= record.date:
+                raise ValidationError(_("La fecha de entrega debe ser posterior a la fecha del levantamiento."))
+
     @api.constrains('cylinder_qty')
     def _check_cylinder_qty(self):
         for record in self:
