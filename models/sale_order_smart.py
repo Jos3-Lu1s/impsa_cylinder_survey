@@ -276,6 +276,60 @@ class SaleOrderSmart(models.Model):
             entregas = order.picking_ids.filtered(lambda p: p.state != "cancel")
             entrega_pendiente = not entregas or any(p.state != "done" for p in entregas)
             order.x_bloquear_factura = es_material_linea and entrega_pendiente
+    
+    
+     # ════════════════════════════════════════════════════════════════
+    # ══ NUEVO: BLOQUEO TUBO / BARRA (venta directa, sin CRM) ════════
+    # Oculta "Crear factura" si la venta NO viene de CRM y al menos
+    # un producto es de categoría TUBO HONEADO o BARRA CROMADA,
+    # hasta que se valide la entrega.
+    # ════════════════════════════════════════════════════════════════
+
+    _CATEGORIAS_BLOQUEO = ("TUBO HONEADO", "BARRA CROMADA")
+
+    x_bloquear_factura_tubo = fields.Boolean(
+        string="Factura bloqueada (tubo/barra)",
+        compute="_compute_x_bloquear_factura_tubo",
+    )
+
+    def _es_directa_tubo_barra(self):
+        """True si es venta directa y algún producto es tubo honeado o barra cromada."""
+        self.ensure_one()
+        if self.opportunity_id:
+            return False
+        for categ in self.order_line.product_id.categ_id:
+            while categ:
+                if (categ.name or "").strip().upper() in self._CATEGORIAS_BLOQUEO:
+                    return True
+                categ = categ.parent_id
+        return False
+
+    @api.depends("opportunity_id", "order_line.product_id.categ_id", "picking_ids.state")
+    def _compute_x_bloquear_factura_tubo(self):
+        for order in self:
+            entregas = order.picking_ids.filtered(lambda p: p.state != "cancel")
+            entrega_pendiente = not entregas or any(p.state != "done" for p in entregas)
+            order.x_bloquear_factura_tubo = (
+                order._es_directa_tubo_barra() and entrega_pendiente
+            )
+
+            
+            
+    # ══ NUEVO: AVISO ENTREGA PENDIENTE DE VALIDAR ══════════════════
+
+    entrega_pendiente = fields.Boolean(
+        string="Entrega pendiente de validar",
+        compute="_compute_entrega_pendiente",
+    )
+
+    @api.depends("state", "picking_ids.state", "picking_ids.picking_type_code")
+    def _compute_entrega_pendiente(self):
+        for order in self:
+            entregas = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == "outgoing"
+                and p.state not in ("done", "cancel")
+            )
+            order.entrega_pendiente = order.state == "sale" and bool(entregas)
 
 
 # ══ NUEVO: FOLIO ORDV EN LA ENTREGA ═════════════════════════════════
@@ -366,12 +420,39 @@ class StockPicking(models.Model):
                 f"No se puede eliminar {', '.join(con_folio.mapped('x_folio'))} "
                 "porque ya tiene folio. Solo se puede cancelar."
             )
-
+            
+            
+ 
 
 class StockMove(models.Model):
     _inherit = "stock.move"
-
+    
+    
     def _assign_picking(self):
         res = super()._assign_picking()
         self.picking_id._asignar_folio()
         return res
+
+
+# ════════════════════════════════════════════════════════════════════
+# ══ NUEVO: OCULTAR "COMPROBAR DISPONIBILIDAD" (tubo/barra directa) ══
+# ════════════════════════════════════════════════════════════════════
+
+class StockPickingTuboBarra(models.Model):
+    _inherit = "stock.picking"
+
+    x_ocultar_disponibilidad = fields.Boolean(
+        string="Ocultar disponibilidad",
+        compute="_compute_x_ocultar_disponibilidad",
+    )
+
+    def _compute_x_ocultar_disponibilidad(self):
+        for picking in self:
+            venta = picking.move_ids.sale_line_id.order_id[:1]
+            picking.x_ocultar_disponibilidad = (
+                bool(venta)
+                and picking.picking_type_code == "outgoing"
+                and venta._es_directa_tubo_barra()
+            )
+
+# ══ FIN OCULTAR DISPONIBILIDAD ═══════════════════════════════════════

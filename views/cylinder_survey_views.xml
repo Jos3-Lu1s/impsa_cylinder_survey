@@ -274,7 +274,15 @@
                             <group>
                                 <field name="partner_id" widget="res_partner_many2one"/>
                                 <field name="partner_email" widget="email" string="" colspan="2" invisible="not partner_email"/>
+                                <!-- Datos comerciales: se capturan en Cotización; la fecha se exige al confirmar la OT (action_confirm) -->
+                                <field name="authorization"
+                                    invisible="state in ('draft', 'apu')"
+                                    readonly="state in ('confirmed', 'cancel')"/>
                                 <field name="date" options="{'numeric': true}"/>
+                                <field name="customer_date_delivery" string="Fecha de entrega" widget="date_after"
+                                    options="{'numeric': true, 'min_date': 'after:date'}"
+                                    invisible="state in ('draft', 'apu')"
+                                    readonly="state in ('confirmed', 'cancel')"/>
                                 <label for="cylinder_qty" string="Cilindros"/>
 
                                 <div class="d-flex align-items-center">

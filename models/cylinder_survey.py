@@ -125,6 +125,9 @@ class CylinderSurvey(models.Model):
     description = fields.Text(string="Descripción")
     
     date_delivery = fields.Date(string="Fecha de Entrega", tracking=True)
+    authorization = fields.Char(string="Autorizado por", tracking=True, copy=False)
+    # Fecha comprometida con el cliente (distinta de date_delivery, que es la de proveedores)
+    customer_date_delivery = fields.Date(string="Fecha de entrega al cliente", tracking=True, copy=False)
 
     internal_notes = fields.Html(
         string="Notas Internas",
@@ -459,7 +462,6 @@ class CylinderSurvey(models.Model):
         CONSTRAINS
     -------------------------'''
 
-    # Restricción de seguridad para evitar errores de captura
     @api.constrains('cylinder_qty')
     def _check_cylinder_qty(self):
         for record in self:
@@ -701,16 +703,19 @@ class CylinderSurvey(models.Model):
     def action_confirm(self):
         """Valida e inicializa productos para pasar a Orden de Trabajo."""
         for record in self:
-            existing_order = self.search([
-                ('state', 'in', ['confirmed']),
-                ('id', '!=', record.id)
-            ], limit=1)
-            """ if existing_order:
+            # 1. Validaciones (todas antes de crear productos)
+
+            # 1.1 Fecha de entrega al cliente: solo se exige al pasar a Orden de Trabajo
+            if not record.customer_date_delivery:
                 raise ValidationError(
-                    f"Ya existe la OT: {existing_order.display_name} "
-                    f"en estado {existing_order.state}"
-                ) """
-            # 1. Validaciones
+                    _("Para confirmar la Orden de Trabajo debes capturar la Fecha de entrega al cliente.")
+                )
+            if record.customer_date_delivery <= record.date:
+                raise ValidationError(
+                    _("La fecha de entrega al cliente debe ser posterior a la fecha del levantamiento.")
+                )
+
+            # 1.2 Validaciones técnicas
             if not record.group_ids:
                 raise ValidationError("Define al menos un Grupo de Cilindros.")
             if not any(group.operational_record_ids for group in record.group_ids):
@@ -720,6 +725,12 @@ class CylinderSurvey(models.Model):
                     f"Debes asignar exactamente {record.cylinder_qty} cilindros. "
                     f"Actualmente hay {record.allocated_qty}."
                 )
+
+            # 1.3 Al menos un APU aprobado.
+            # Se usa sudo() para validar el estado del APU, ya que el usuario de levantamiento
+            # puede no tener permisos de lectura sobre el modelo de APU.
+            if not any(g.apu_id and g.apu_id.sudo().state == 'confirmed' for g in record.group_ids):
+                raise ValidationError(_("Debe existir al menos 1 APU en estado 'Para Cotizar' (aprobado) para poder confirmar la Orden de Trabajo."))
             
             # 2. Creación de Productos en Lote
             Product = self.env['product.product'].sudo()
@@ -781,16 +792,6 @@ class CylinderSurvey(models.Model):
                     line.product_id = product_map.get(line.code_label, False)
                 else:
                     line.product_id = next(products_no_code_iter, False)
-            
-            if record.group_ids:
-                count_apu_confirmed = 0
-                for group in record.group_ids:
-                    # Se usa sudo() para validar el estado del APU, ya que el usuario de levantamiento
-                    # puede no tener permisos de lectura sobre el modelo de APU.
-                    if group.apu_id and group.apu_id.sudo().state == 'confirmed':
-                        count_apu_confirmed += 1
-                if count_apu_confirmed == 0:
-                    raise ValidationError(_("Debe existir al menos 1 APU en estado 'Para Cotizar' (aprobado) para poder confirmar la Orden de Trabajo."))
 
             # 3. Cambio de Estado                
             record.state = 'confirmed'

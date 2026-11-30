@@ -3,6 +3,7 @@ from . import operational_record_line
 from . import cylinder_survey
 from . import cylinder_image
 from . import cylinder_survey_line
+from . import purchase_order
 from . import cylinder_options
 from . import cylinder_material
 from . import crm_decision
@@ -18,7 +19,11 @@ from . import pricelist_conect
 from . import sale_order_line_inherit
 from . import apu_survey_margins
 from . import apu_survey_passw_wizard
-from . import purchase_order
 from . import mail_compose_message
 from . import res_partner_bank
-#from . import approval_request
+from . import approval_request
+from . import account_move_invoice_report
+from . import approval_request
+from . import account_move_inherit
+from . import stock_landed_cost_inherit
+from . import account_move_invoice_branding

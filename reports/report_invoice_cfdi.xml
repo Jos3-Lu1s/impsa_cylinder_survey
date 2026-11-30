@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- =============================================================
+         1) Enganche: cuando _get_name_invoice_report() devuelve nuestro
+            template, Odoo lo usa en lugar del diseño estándar.
+            Aplica a "Imprimir", "PDF de la factura" y "PDF sin pago".
+         ============================================================= -->
+    <template id="report_invoice_cfdi_hook" inherit_id="account.report_invoice">
+        <xpath expr="//t[@t-call='account.report_invoice_document']" position="after">
+            <t t-elif="o._get_name_invoice_report() == 'impsa_cylinder_survey.report_invoice_document_cfdi'" t-call="impsa_cylinder_survey.report_invoice_document_cfdi" t-lang="lang"/>
+        </xpath>
+    </template>
+
+    <!-- =============================================================
+         2) Estilos (se insertan en el cuerpo y en el pie de página)
+         ============================================================= -->
+    <template id="report_invoice_cfdi_styles">
+        <style>
+            .impsa-inv, .impsa-inv * { box-sizing: border-box; }
+            .impsa-inv { font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #111; line-height: 1.25; }
+            .impsa-inv table { width: 100%; border-collapse: collapse !important; border-spacing: 0 !important; }
+            .impsa-inv table, .impsa-inv thead, .impsa-inv tbody, .impsa-inv tr, .impsa-inv td, .impsa-inv th {
+                border: 0 none !important; background-image: none !important; text-transform: none !important; }
+            .impsa-inv td, .impsa-inv th { padding: 0; vertical-align: top; text-align: left; font-weight: normal; }
+            .impsa-inv .b { font-weight: bold; }
+            .impsa-inv .blue { color: #1b9ad8; }
+            .impsa-inv .r { text-align: right; }
+            .impsa-inv .c { text-align: center; }
+            .impsa-inv .i { font-style: italic; }
+            .impsa-inv .band { background-color: #ececec; font-weight: bold; padding: 3px 8px; font-size: 8.5pt; }
+
+            /* Encabezado */
+            .impsa-inv .top > tbody > tr > td, .impsa-inv .top > tr > td { width: 50%; }
+            .impsa-inv .logo { width: 88mm; max-height: 26mm; }
+            .impsa-inv .title { font-size: 20pt; font-weight: bold; text-align: right; padding-right: 2px; line-height: 1; }
+            .impsa-inv .title .folio { margin-left: 36px; }
+            .impsa-inv .emisor { font-size: 8pt; font-weight: bold; padding-left: 6px; }
+            .impsa-inv .emisor div { margin-bottom: 2px; }
+            .impsa-inv .receptor { font-size: 8.5pt; padding-top: 2px; }
+            .impsa-inv .receptor .band { font-size: 8.5pt; }
+            .impsa-inv .receptor .band .rfc { font-weight: normal; margin-left: 30px; }
+            .impsa-inv .kv td { padding: 2px 0; font-size: 8pt; }
+            .impsa-inv .kv td.k { font-weight: bold; width: 38%; }
+            .impsa-inv .folio-sat td { font-size: 10pt; padding: 0 0 3px 0; white-space: nowrap; }
+
+            /* Datos adicionales */
+            .impsa-inv .extra { margin-top: 8px; }
+            .impsa-inv .extra-grid td { font-size: 8.5pt; padding: 2px 0; }
+            .impsa-inv .extra-grid td.k { font-weight: bold; }
+            .impsa-inv .extra-cols > tbody > tr > td { width: 50%; }
+
+            /* Conceptos */
+            .impsa-inv .lines { margin-top: 16px; }
+            .impsa-inv .lines thead { display: table-header-group; }
+            .impsa-inv .lines tr { page-break-inside: avoid; }
+            .impsa-inv .lines th { border: 1px solid #000 !important; font-weight: bold; font-size: 9pt; padding: 2px 8px; text-align: center; }
+            .impsa-inv .lines th.l { text-align: left; }
+            .impsa-inv .lines td { font-size: 8pt; padding: 6px 4px 6px 4px; border-left: 1px solid #000 !important; }
+            .impsa-inv .lines td:last-child { border-right: 1px solid #000 !important; }
+            .impsa-inv .lines tbody tr:last-child td { border-bottom: 1px solid #000 !important; padding-bottom: 12px; }
+            .impsa-inv .lines .desc { white-space: pre-line; }
+            .impsa-inv .lines .sub { font-size: 6pt; color: #333; margin-top: 8px; }
+            .impsa-inv .lines tr.section td { font-weight: bold; background-color: #f6f6f6; }
+            .impsa-inv .lines tr.note td { font-style: italic; }
+
+            /* Totales */
+            .impsa-inv .totals-wrap { page-break-inside: avoid; }
+            .impsa-inv .totals { width: 37%; margin-left: 63%; margin-top: 3px; border-collapse: collapse !important; }
+            .impsa-inv .totals td { font-size: 9pt; font-weight: bold; padding: 3px 6px; background-color: #ececec; }
+            .impsa-inv .totals td.v { color: #1b9ad8; text-align: right; }
+            .impsa-inv .letra { font-style: italic; text-align: right; font-size: 9.5pt; padding: 6px 6px 0 0; }
+
+            /* Sellos */
+            .impsa-inv .sat { margin-top: 12px; page-break-inside: avoid; }
+            .impsa-inv .mono { font-size: 6.3pt; word-break: break-all; word-wrap: break-word; padding: 5px 4px; }
+            .impsa-inv .qr { width: 150px; height: 150px; }
+            .impsa-inv .no-cfdi { color: #c0392b; font-weight: bold; }
+
+            /* Pie de página */
+            .impsa-inv-footer { font-size: 8pt; }
+            .impsa-inv-footer .leyenda td { font-weight: bold; font-size: 9pt; padding: 1px 0; vertical-align: bottom; }
+            .impsa-inv-footer .company { border-top: 1px solid #333; margin-top: 6px; padding-top: 5px; font-size: 6.5pt; }
+            .impsa-inv-footer .company .name { font-weight: bold; font-size: 7pt; margin-bottom: 3px; }
+            .impsa-inv-footer .company .name span { margin-left: 18px; }
+            .impsa-inv-footer .company div { margin-bottom: 3px; }
+        </style>
+    </template>
+
+    <!-- =============================================================
+         3) Diseño de la factura
+         ============================================================= -->
+    <template id="report_invoice_document_cfdi">
+        <t t-set="o" t-value="o.with_context(lang=lang)"/>
+        <t t-set="v" t-value="o._impsa_report_values()"/>
+
+        <div class="header"/>
+
+        <div class="article impsa-inv" t-att-data-oe-model="o._name" t-att-data-oe-id="o.id" t-att-data-oe-lang="o.env.context.get('lang')">
+            <t t-call="impsa_cylinder_survey.report_invoice_cfdi_styles"/>
+
+            <!-- ===== Encabezado: logo / emisor / receptor / datos SAT ===== -->
+            <table class="o_ignore_layout_styling top">
+                <tr>
+                    <td style="vertical-align: middle;">
+                        <img t-if="v['logo']" class="logo" t-att-src="image_data_uri(v['logo'])"/>
+                    </td>
+                    <td>
+                        <div class="title">
+                            <span t-out="v['titulo']"/>
+                            <span class="folio blue" t-out="v['folio']"/>
+                        </div>
+                        <div class="emisor">
+                            <div t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/>
+                            </div>
+                            <div t-if="v['emisor']['street']" t-out="v['emisor']['street']"/>
+                            <div t-if="v['emisor']['city']" t-out="v['emisor']['city']"/>
+                            <div t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/>
+                            </div>
+                            <div t-if="v['emisor']['email_web']" t-out="v['emisor']['email_web']"/>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="receptor">
+                        <div class="band">Facturado a: <span class="rfc" t-out="v['receptor']['rfc']"/>
+                        </div>
+                        <div class="blue" style="padding: 2px 0 10px 0; font-size: 9pt;" t-out="v['receptor']['name']"/>
+                        <div t-if="v['receptor']['contact']">At'n: <t t-out="v['receptor']['contact']"/>
+                        </div>
+                        <div t-if="v['receptor']['street']" t-out="v['receptor']['street']"/>
+                        <div t-if="v['receptor']['street2']" t-out="v['receptor']['street2']"/>
+                        <table class="o_ignore_layout_styling" style="width: 85%;">
+                            <tr t-if="v['receptor']['city'] or v['receptor']['zip'] or v['receptor']['country']">
+                                <td style="width: 50%;" t-out="v['receptor']['city']"/>
+                                <td style="width: 25%;" t-out="v['receptor']['zip']"/>
+                                <td style="width: 25%;" t-out="v['receptor']['country']"/>
+                            </tr>
+                            <tr t-if="v['receptor']['regimen_code']">
+                                <td class="b">Régimen fiscal receptor:</td>
+                                <td colspan="2" t-out="v['receptor']['regimen_code']"/>
+                            </tr>
+                        </table>
+                        <div t-if="v['receptor']['regimen_name']" t-out="v['receptor']['regimen_name']"/>
+                    </td>
+                    <td style="padding-left: 6px;">
+                        <div t-if="v['emisor']['regimen']" class="emisor" style="padding-left: 0;">
+                            <div>Régimen fiscal emisor:</div>
+                            <div t-out="v['emisor']['regimen']"/>
+                        </div>
+                        <table class="o_ignore_layout_styling folio-sat" style="margin-top: 10px;">
+                            <tr>
+                                <td style="width: 24%;">Folio SAT:</td>
+                                <td t-if="v['uuid']" class="blue" t-out="v['uuid']"/>
+                                <td t-else="" class="no-cfdi" style="padding: 0;">SIN TIMBRAR</td>
+                            </tr>
+                        </table>
+                        <table class="o_ignore_layout_styling kv">
+                            <tr t-if="v['lugar_expedicion']">
+                                <td class="k">Lugar de expedición:</td>
+                                <td t-out="v['lugar_expedicion']"/>
+                            </tr>
+                            <tr t-if="v['fecha_cert']">
+                                <td class="k">Fecha de certificación:</td>
+                                <td>
+                                    <t t-out="v['fecha_cert']"/>
+                                    <span style="margin-left: 25px;" t-out="v['hora_cert']"/>
+                                </td>
+                            </tr>
+                            <tr t-if="v['num_proveedor']">
+                                <td class="k">Número de proveedor:</td>
+                                <td t-out="v['num_proveedor']"/>
+                            </tr>
+                            <tr t-if="v['orden_compra']">
+                                <td class="k">Orden de compra:</td>
+                                <td t-out="v['orden_compra']"/>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+
+            <!-- ===== Datos adicionales del CFDI ===== -->
+            <div class="extra">
+                <div class="band" style="padding-left: 18px;">Datos adicionales para armado de comprobante fiscal digital:</div>
+                <table class="o_ignore_layout_styling extra-cols">
+                    <tr>
+                        <td>
+                            <table class="o_ignore_layout_styling extra-grid">
+                                <tr t-if="v['uso_cfdi']">
+                                    <td class="k" style="width: 42%;">Uso del CFDI:</td>
+                                    <td class="r" t-out="v['uso_cfdi']"/>
+                                </tr>
+                                <tr t-if="v['condiciones_pago']">
+                                    <td class="k">Condiciones de pago:</td>
+                                    <td class="r" t-out="v['condiciones_pago']"/>
+                                </tr>
+                                <tr t-if="v['metodo_pago']">
+                                    <td class="k">Método de pago:</td>
+                                    <td class="r" t-out="v['metodo_pago']"/>
+                                </tr>
+                                <tr t-if="v['forma_pago']">
+                                    <td class="k">Forma de pago:</td>
+                                    <td class="r" t-out="v['forma_pago']"/>
+                                </tr>
+                            </table>
+                        </td>
+                        <td style="padding-left: 14px;">
+                            <table class="o_ignore_layout_styling extra-grid">
+                                <tr t-if="v['fecha_emision']">
+                                    <td class="k" style="width: 42%;">Fecha de emisión:</td>
+                                    <td class="blue c">
+                                        <t t-out="v['fecha_emision']"/>
+                                        <span style="margin-left: 30px;" t-out="v['hora_emision']"/>
+                                    </td>
+                                </tr>
+                                <tr t-if="v['cert_emisor']">
+                                    <td class="k">Certificado emisor:</td>
+                                    <td class="c" t-out="v['cert_emisor']"/>
+                                </tr>
+                                <tr t-if="v['cert_sat']">
+                                    <td class="k">Certificado SAT:</td>
+                                    <td class="c" t-out="v['cert_sat']"/>
+                                </tr>
+                                <tr t-if="v['tipo_comprobante']">
+                                    <td class="k">Tipo de Comprobante:</td>
+                                    <td class="c" t-out="v['tipo_comprobante']"/>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+
+            <!-- ===== Conceptos ===== -->
+            <table class="o_ignore_layout_styling lines">
+                <thead>
+                    <tr>
+                        <th style="width: 10%;">Cantidad</th>
+                        <th style="width: 11%;">Unidad</th>
+                        <th style="width: 51%;">Descripción</th>
+                        <th style="width: 14%;">Valor uni.</th>
+                        <th style="width: 14%;">Importe</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <t t-foreach="v['lines']" t-as="l">
+                        <tr t-if="l['kind'] == 'line_section'" class="section">
+                            <td colspan="5" t-out="l['name']"/>
+                        </tr>
+                        <tr t-elif="l['kind'] == 'line_note'" class="note">
+                            <td colspan="5" class="desc" t-out="l['name']"/>
+                        </tr>
+                        <tr t-else="">
+                            <td class="c" t-out="l['qty']"/>
+                            <td class="c">
+                                <div t-out="l['uom']"/>
+                                <div t-if="l['uom_sat']" class="sub" t-out="l['uom_sat']"/>
+                            </td>
+                            <td>
+                                <div class="desc" t-out="l['desc']"/>
+                                <div t-foreach="l['pedimentos']" t-as="p" class="sub">Pedimento: <t t-out="p['numero']"/>
+                                <span t-if="p['aduana']" style="margin-left: 30px;">Aduana: <t t-out="p['aduana']"/>
+                                </span>
+                                <span t-if="p['fecha']" style="margin-left: 30px;">Fecha: <t t-out="p['fecha']"/>
+                                </span>
+                            </div>
+                        </td>
+                        <td class="r">
+                            <div t-out="l['price_unit']"/>
+                            <div t-if="l['discount']" class="sub">Desc. <t t-out="l['discount']"/>
+                            </div>
+                        </td>
+                        <td class="r" t-out="l['subtotal']"/>
+                    </tr>
+                </t>
+            </tbody>
+        </table>
+
+        <!-- ===== Totales ===== -->
+        <div class="totals-wrap">
+            <table class="o_ignore_layout_styling totals">
+                <tr>
+                    <td>Subtotal:</td>
+                    <td class="v" t-out="v['subtotal']"/>
+                </tr>
+                <tr t-foreach="v['taxes']" t-as="tax">
+                    <td>
+                        <t t-out="tax['name']"/>
+:</td>
+                    <td class="v" t-out="tax['amount']"/>
+                </tr>
+                <tr>
+                    <td>TOTAL:</td>
+                    <td class="v" t-out="v['total']"/>
+                </tr>
+            </table>
+            <div class="letra" t-out="v['total_letra']"/>
+        </div>
+
+        <!-- ===== Cadena original, QR y sellos (solo si está timbrada) ===== -->
+        <div t-if="v['cadena'] or v['sello'] or v['qr_src']" class="sat">
+            <t t-if="v['cadena']">
+                <div class="band">Cadena original del complemento de certificación digital del SAT:</div>
+                <div class="mono" t-out="v['cadena']"/>
+            </t>
+            <table class="o_ignore_layout_styling">
+                <tr>
+                    <td t-if="v['qr_src']" style="width: 24%; padding-top: 2px;">
+                        <img class="qr" t-att-src="v['qr_src']"/>
+                    </td>
+                    <td>
+                        <t t-if="v['sello']">
+                            <div class="band">Sello digital del Emisor:</div>
+                            <div class="mono" t-out="v['sello']"/>
+                        </t>
+                        <t t-if="v['sello_sat']">
+                            <div class="band">Sello digital del SAT:</div>
+                            <div class="mono" t-out="v['sello_sat']"/>
+                        </t>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <!-- ===== Pie de página (se repite en cada hoja) ===== -->
+    <div class="footer impsa-inv impsa-inv-footer">
+        <t t-call="impsa_cylinder_survey.report_invoice_cfdi_styles"/>
+        <table class="o_ignore_layout_styling leyenda">
+            <tr>
+                <td style="width: 55%;">Este documento es una representación impresa de un CFDI</td>
+                <td style="width: 32%;"/>
+                <td style="width: 13%;"/>
+            </tr>
+            <tr>
+                <td class="c">
+                    <t t-if="v['leyenda_pago']" t-out="v['leyenda_pago']"/>
+                </td>
+                <td class="r" style="padding-right: 14px;">No. página / Páginas totales</td>
+                <td class="c" style="font-weight: normal;">
+                    <span class="page"/>
+ /                    <span class="topage"/>
+                </td>
+            </tr>
+        </table>
+        <div class="company">
+            <div class="name">
+                <t t-out="v['emisor']['name']"/>
+                <span t-if="v['emisor']['rfc']">RFC: <t t-out="v['emisor']['rfc']"/>
+                </span>
+            </div>
+            <div t-if="v['emisor']['street'] or v['emisor']['city']">
+                <t t-out="', '.join(x for x in [v['emisor']['street'], v['emisor']['city']] if x)"/>
+            </div>
+            <div>
+                <t t-if="v['emisor']['phone']">Tel: <t t-out="v['emisor']['phone']"/>
+                </t>
+                <t t-out="v['emisor']['email_web']"/>
+            </div>
+        </div>
+    </div>
+</template>
+
+</odoo>

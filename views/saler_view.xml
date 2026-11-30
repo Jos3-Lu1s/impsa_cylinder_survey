@@ -54,6 +54,30 @@
                     <field name="x_bloquear_factura" invisible="1"/>
                 </xpath>
 
+
+                <!-- ══ NUEVO: BLOQUEO TUBO / BARRA (venta directa) ══ -->
+                <xpath expr="//button[@id='create_invoice']" position="attributes">
+                    <attribute name="invisible" separator=" or " add="x_bloquear_factura_tubo"/>
+                </xpath>
+                <xpath expr="//button[@id='create_invoice_percentage']" position="attributes">
+                    <attribute name="invisible" separator=" or " add="x_bloquear_factura_tubo"/>
+                </xpath>
+                <xpath expr="//field[@name='partner_id']" position="after">
+                    <field name="x_bloquear_factura_tubo" invisible="1"/>
+                </xpath>
+
+
+
+                <!-- ══ NUEVO: AVISO ENTREGA PENDIENTE DE VALIDAR ════════ -->
+                <xpath expr="//header" position="after">
+                    <field name="entrega_pendiente" invisible="1"/>
+                    <div class="alert alert-warning text-center mb-0" role="alert" invisible="not entrega_pendiente">
+                        <i class="fa fa-exclamation-triangle me-2" title="Advertencia"/>
+                        <strong>En espera de validar la entrega.</strong>
+                        La orden está confirmada, pero la entrega aún no ha sido validada en Inventario.
+                    </div>
+                </xpath>
+
             </field>
         </record>
 
@@ -72,6 +96,15 @@
                 <xpath expr="//header/button[@name='action_assign']" position="attributes">
                     <attribute name="invisible" separator=" or " add="x_folio"/>
                 </xpath>
+
+                <!-- ══ NUEVO: OCULTAR DISPONIBILIDAD (tubo/barra directa) ══ -->
+                <xpath expr="//header/button[@name='action_assign']" position="attributes">
+                    <attribute name="invisible" separator=" or " add="x_ocultar_disponibilidad"/>
+                </xpath>
+                <xpath expr="//field[@name='origin']" position="after">
+                    <field name="x_ocultar_disponibilidad" invisible="1"/>
+                </xpath>
+
             </field>
         </record>
 
