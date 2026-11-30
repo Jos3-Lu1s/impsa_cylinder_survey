@@ -85,4 +85,3 @@ Integración con procesos:
     "application": False,
     "license": "LGPL-3",
 }
- 
