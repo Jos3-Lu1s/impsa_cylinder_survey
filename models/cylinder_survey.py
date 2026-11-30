@@ -125,6 +125,9 @@ class CylinderSurvey(models.Model):
     description = fields.Text(string="Descripción")
     
     date_delivery = fields.Date(string="Fecha de Entrega", tracking=True)
+    authorization = fields.Char(string="Autorización", tracking=True, copy=False)
+    # Fecha comprometida con el cliente (distinta de date_delivery, que es la de proveedores)
+    customer_date_delivery = fields.Date(string="Fecha de entrega al cliente", tracking=True, copy=False)
 
     internal_notes = fields.Html(
         string="Notas Internas",
