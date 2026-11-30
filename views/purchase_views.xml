@@ -14,23 +14,6 @@
                 </xpath>
 
 
-                <xpath expr="//field[@name='state']" position="attributes">
-                    <attribute name="statusbar_visible">draft,to approve,purchase</attribute>
-                </xpath>
-
-
-                <xpath expr="//header" position="inside">
-                    <field name="is_my_approval_turn" invisible="1"/>
-                    <button name="action_approval_approve" type="object" string="Aprobar" class="btn-primary" invisible="not is_my_approval_turn"/>
-                    <button name="action_approval_refuse" type="object" string="Rechazar" invisible="not is_my_approval_turn"/>
-                </xpath>
-              
-              
-                <xpath expr="//header/button[@name='button_approve']" position="attributes">
-                    <attribute name="invisible">1</attribute>
-                </xpath>
-
-
                 <!-- Solo se agrega este bloque debajo de Moneda -->
                 <xpath expr="//field[@name='currency_id']" position="after">
                     <field name="survey_id"
