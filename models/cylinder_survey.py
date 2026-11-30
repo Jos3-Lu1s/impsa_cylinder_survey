@@ -125,6 +125,9 @@ class CylinderSurvey(models.Model):
     description = fields.Text(string="Descripción")
     
     date_delivery = fields.Date(string="Fecha de Entrega", tracking=True)
+    authorization = fields.Char(string="Autorización", tracking=True, copy=False)
+    # Fecha comprometida con el cliente (distinta de date_delivery, que es la de proveedores)
+    customer_date_delivery = fields.Date(string="Fecha de entrega al cliente", tracking=True, copy=False)
 
     internal_notes = fields.Html(
         string="Notas Internas",
@@ -460,6 +463,12 @@ class CylinderSurvey(models.Model):
     -------------------------'''
 
     # Restricción de seguridad para evitar errores de captura
+    @api.constrains('date', 'customer_date_delivery')
+    def _check_customer_date_delivery(self):
+        for record in self:
+            if record.date and record.customer_date_delivery and record.customer_date_delivery <= record.date:
+                raise ValidationError(_("La fecha de entrega debe ser posterior a la fecha del levantamiento."))
+
     @api.constrains('cylinder_qty')
     def _check_cylinder_qty(self):
         for record in self:

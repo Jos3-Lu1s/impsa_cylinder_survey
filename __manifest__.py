@@ -78,9 +78,11 @@ Integración con procesos:
     "assets": {
         "web.assets_backend": [
             "impsa_cylinder_survey/static/src/css/crm_hide_send.css",
+            "impsa_cylinder_survey/static/src/js/date_after_field.js",
         ],
     },
     "installable": True,
     "application": False,
     "license": "LGPL-3",
 }
+ 
