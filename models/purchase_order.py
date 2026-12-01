@@ -37,7 +37,7 @@ class PurchaseCylinder(models.Model):
     def button_confirm(self):
         for order in self:
             products_without_code = order.order_line.filtered(
-                lambda l: not l.product_id.default_code
+                lambda l: l.product_id and not l.product_id.default_code
             )
 
             if products_without_code:
