@@ -13,7 +13,7 @@
 
                 </xpath>
 
-
+                  <!--
                 <xpath expr="//field[@name='state']" position="attributes">
                     <attribute name="statusbar_visible">draft,to approve,purchase</attribute>
                 </xpath>
@@ -29,7 +29,7 @@
                 <xpath expr="//header/button[@name='button_approve']" position="attributes">
                     <attribute name="invisible">1</attribute>
                 </xpath>
-
+                -->
 
                 <!-- Solo se agrega este bloque debajo de Moneda -->
                 <xpath expr="//field[@name='currency_id']" position="after">
