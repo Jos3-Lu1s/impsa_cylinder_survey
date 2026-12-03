@@ -6,6 +6,8 @@ class AccountMoveInherit(models.Model):
 
     supplier_number = fields.Char(string="Número de proveedor", copy=False, tracking=True, help="Número de proveedor asignado por el cliente.",)
     customer_po = fields.Char(string="Orden de compra", copy=False, tracking=True, help="Número de la orden de compra del cliente.",)
+    survey_id = fields.Many2one('impsa.cylinder.survey', string="Orden de Trabajo", domain=[('state', '=', 'confirmed')], ondelete='set null', index=True, copy=False, tracking=True,)
+    cylinder_survey_count = fields.Integer(string="Orden de Trabajo", compute='_compute_cylinder_survey_count', compute_sudo=True,)
 
     x_is_foreign_customer = fields.Boolean(
         string="Cliente extranjero",
@@ -41,3 +43,69 @@ class AccountMoveInherit(models.Model):
                     "No se puede confirmar la factura. Falta capturar: %s." % ", ".join(missing)
                 )
         return super()._post(soft=soft)
+
+
+    @api.onchange('purchase_vendor_bill_id', 'purchase_id')
+    def _onchange_purchase_auto_complete(self):
+        """Conserva la Orden de Trabajo de la factura y avisa si la
+        Orden de Compra elegida tiene una diferente."""
+        # 1. Antes: lo que hay ahora y lo que trae la compra
+        previous_survey = self.survey_id
+        purchase = self.purchase_vendor_bill_id.purchase_order_id or self.purchase_id
+        new_survey = purchase.sudo().survey_id
+
+        # 2. Autocompletado original de Odoo
+        res = super()._onchange_purchase_auto_complete()
+
+        # 3. Después: si son distintas, se conserva la anterior y se avisa
+        if previous_survey and new_survey and previous_survey != new_survey:
+            self.survey_id = previous_survey
+            return {
+                'warning': {
+                    'title': "Orden de Trabajo diferente",
+                    'message': (
+                        "Está autocompletando con la Orden de Compra %s, "
+                        "que pertenece a la Orden de Trabajo %s.\n\n"
+                        "Esta factura tiene la Orden de Trabajo %s, que se conservará.\n\n"
+                        "Si no era su intención, use Descartar o elimine las líneas agregadas."
+                    ) % (purchase.name, new_survey.display_name, previous_survey.display_name),
+                }
+            }
+        return res
+
+    
+    @api.onchange('survey_id')
+    def _onchange_survey_id_check_purchase(self):
+        """Avisa si la Orden de Trabajo elegida no coincide con la de
+        las Órdenes de Compra de las líneas de la factura."""
+        if not self.survey_id or self.move_type != 'in_invoice':
+            return
+        purchases = self.invoice_line_ids.purchase_line_id.order_id
+        purchase_surveys = purchases.sudo().survey_id
+        if purchase_surveys and self.survey_id not in purchase_surveys:
+            return {
+                'warning': {
+                    'title': "Orden de Trabajo diferente",
+                    'message': (
+                        "La Orden de Trabajo %s no coincide con la de las Órdenes de Compra "
+                        "de esta factura (%s).\n\n"
+                        "Si no era su intención, vuelva a seleccionar la Orden de Trabajo anterior "
+                        "o use Descartar."
+                    ) % (self.survey_id.display_name, ", ".join(purchase_surveys.mapped('display_name'))),
+                }
+            }
+
+    @api.depends('survey_id')
+    def _compute_cylinder_survey_count(self):
+        for move in self:
+            move.cylinder_survey_count = 1 if move.survey_id else 0
+
+    def action_view_survey(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Orden de Trabajo',
+            'res_model': 'impsa.cylinder.survey',
+            'view_mode': 'form',
+            'res_id': self.survey_id.id,
+        }
