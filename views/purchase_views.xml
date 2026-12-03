@@ -37,7 +37,7 @@
                            string="Orden de Trabajo"
                            placeholder="Selecciona una referencia..."
                            domain="[('state', '=', 'confirmed')]"
-                           readonly="state not in ('draft', 'sent') or (id and survey_id)"
+                           readonly="state not in ('draft', 'sent')"
                            options="{'no_create': True, 'no_open': False}"
                            groups="impsa_cylinder_survey.group_cylinder_survey_user"/>
                 </xpath>
