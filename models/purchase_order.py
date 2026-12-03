@@ -286,3 +286,12 @@ class PurchaseCylinder(models.Model):
                     "Faltan algunos campos obligatorios. No puedes enviar una solicitud de cotización sin productos."
                 ))
         return super(PurchaseCylinder, self).action_rfq_send()
+
+    
+    def _prepare_invoice(self):
+        """Agrega la Orden de Trabajo a los datos de la factura de proveedor."""
+        invoice_vals = super()._prepare_invoice()
+        survey = self.sudo().survey_id
+        if survey and invoice_vals.get('move_type') == 'in_invoice':
+            invoice_vals['survey_id'] = survey.id
+        return invoice_vals

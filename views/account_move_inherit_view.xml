@@ -25,4 +25,34 @@
             </xpath>
         </field>
     </record>
+
+    <record id="view_move_form_inherit_survey_vendor_bill" model="ir.ui.view">
+        <field name="name">account.move.form.inherit.survey.vendor.bill</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="purchase.view_move_form_inherit_purchase"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='purchase_vendor_bill_id']" position="after">
+                <field name="survey_id"
+                       placeholder="Selecciona una referencia..."
+                       invisible="move_type != 'in_invoice'"
+                       readonly="state != 'draft'"
+                       options="{'no_create': True}"
+                       groups="impsa_cylinder_survey.group_cylinder_survey_user"/>
+            </xpath>
+
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_survey"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-cogs"
+                        invisible="move_type != 'in_invoice' or cylinder_survey_count == 0"
+                        groups="impsa_cylinder_survey.group_cylinder_survey_user">
+                    <field name="cylinder_survey_count" widget="statinfo" string="Orden de Trabajo"/>
+                </button>
+            </xpath>
+        </field>
+    </record>
+
+    
+
 </odoo>
