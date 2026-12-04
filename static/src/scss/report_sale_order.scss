@@ -134,7 +134,7 @@ $impsa-text: #222222;
 
         td {
             vertical-align: top;
-            padding: 4px 4px 0;
+            padding: 5px 4px;
             line-height: 1.4;
         }
 
@@ -171,12 +171,19 @@ $impsa-text: #222222;
 
         .o_impsa_section td {
             font-weight: bold;
-            padding-top: 10px;
+            background-color: #EFEFEF;
+            padding: 5px 8px;
+        }
+
+        .o_impsa_subsection td {
+            font-weight: bold;
         }
 
         .o_impsa_note td {
-            font-style: italic;
+            font-size: 11px;
             color: #555555;
+            background-color: #F8F8F8;
+            padding: 5px 8px;
         }
     }
 
@@ -274,10 +281,6 @@ $impsa-text: #222222;
     .o_impsa_footer_text {
         text-align: right;
         color: $impsa-accent;
-    }
-
-    .o_impsa_footer_address address {
-        margin: 0;
     }
 
     .o_impsa_page {

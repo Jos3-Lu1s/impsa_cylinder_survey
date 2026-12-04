@@ -84,5 +84,16 @@ class TestSaleOrderReport(TransactionCase):
         self.assertIn('NOTA-PRUEBA-IMPSA', html)
         self.assertNotIn('ANTICIPO-PRUEBA-IMPSA', html)
 
+    def test_footer_address_two_lines(self):
+        mexico = self.env.ref('base.mx')
+        self.env.company.partner_id.write({
+            'street': 'Cam. Real a San Andrés', 'street2': 'No. 2203', 'zip': '72823',
+            'city': 'San Andrés Cholula', 'country_id': mexico.id,
+            'state_id': self.env['res.country.state'].search([('country_id', '=', mexico.id), ('code', '=', 'PUE')], limit=1).id,
+        })
+        html = self._render_html(self._create_order())
+        self.assertIn('Cam. Real a San Andrés No. 2203, C.P. 72823', html)
+        self.assertIn(f'San Andrés Cholula, Puebla, {mexico.name}', html)
+
     def test_custom_action_removed(self):
         self.assertFalse(self.env.ref('impsa_cylinder_survey.action_report_proforma_custom', raise_if_not_found=False))
