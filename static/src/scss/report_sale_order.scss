@@ -42,7 +42,7 @@ $impsa-text: #222222;
         width: 45%;
 
         img {
-            max-height: 70px;
+            max-height: 86px;
             max-width: 100%;
         }
     }
@@ -55,6 +55,37 @@ $impsa-text: #222222;
     .o_impsa_header_website {
         width: 30%;
         text-align: center;
+    }
+
+    // Dos óvalos desfasados verticalmente alrededor del sitio web
+    .o_impsa_website_ovals {
+        position: relative;
+        display: inline-block;
+        padding: 32px 34px;
+    }
+
+    .o_impsa_oval {
+        position: absolute;
+        left: 0;
+        right: 0;
+        border: 1.5px solid $impsa-accent;
+        border-radius: 50%;
+    }
+
+    .o_impsa_oval_top {
+        top: 0;
+        bottom: 22px;
+    }
+
+    .o_impsa_oval_bottom {
+        top: 22px;
+        bottom: 0;
+    }
+
+    .o_impsa_website_text {
+        position: relative;
+        color: #444444;
+        white-space: nowrap;
     }
 
     .o_impsa_header_rule {

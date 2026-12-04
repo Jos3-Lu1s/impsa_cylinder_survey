@@ -18,7 +18,11 @@
                     <span t-if="company.email" t-out="company.email"/>
                 </div>
                 <div class="o_impsa_header_website" t-att-style="accent_color">
-                    <span t-if="company.website" t-out="company.website.replace('https://', '').replace('http://', '')"/>
+                    <div t-if="company.website" class="o_impsa_website_ovals">
+                        <span class="o_impsa_oval o_impsa_oval_top" t-att-style="accent_border"/>
+                        <span class="o_impsa_oval o_impsa_oval_bottom" t-att-style="accent_border"/>
+                        <span class="o_impsa_website_text" t-out="company.website.replace('https://', '').replace('http://', '')"/>
+                    </div>
                 </div>
             </div>
             <div class="o_impsa_rule o_impsa_header_rule" t-att-style="accent_border"/>
