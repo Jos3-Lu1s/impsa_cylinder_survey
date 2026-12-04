@@ -92,10 +92,14 @@
                 <!-- ══ NUEVO: AVISO ENTREGA PENDIENTE DE VALIDAR ════════ -->
                 <xpath expr="//header" position="after">
                     <field name="entrega_pendiente" invisible="1"/>
-                    <div class="alert alert-warning text-center mb-0" role="alert" invisible="not entrega_pendiente">
-                        <i class="fa fa-exclamation-triangle me-2" title="Advertencia"/>
-                        <strong>En espera de validar la entrega.</strong>
-                        La orden está confirmada, pero la entrega aún no ha sido validada en Inventario.
+                    <div class="alert alert-warning d-flex align-items-center justify-content-md-center gap-2"
+                         role="alert"
+                         invisible="not entrega_pendiente">
+                        <i class="fa fa-exclamation-triangle flex-shrink-0" title="Advertencia"/>
+                        <span>
+                            <strong>En espera de validar la entrega.</strong>
+                            La orden está confirmada, pero la entrega aún no ha sido validada en Inventario.
+                        </span>
                     </div>
                 </xpath>
 
