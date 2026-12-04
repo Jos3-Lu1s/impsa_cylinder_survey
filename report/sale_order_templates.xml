@@ -33,22 +33,30 @@
                 <div class="o_impsa_heading">
                     <div class="o_impsa_customer">
                         <div t-field="doc.partner_id.name"/>
-                        <div t-if="doc.partner_id.phone">Tels : <span t-field="doc.partner_id.phone"/></div>
                         <t t-set="customer_address" t-value="', '.join(filter(None, [doc.partner_id.street, doc.partner_id.street2, doc.partner_id.city]))"/>
                         <div t-if="customer_address" t-out="customer_address"/>
+                        <div t-if="doc.partner_id.phone">TELS: <span t-field="doc.partner_id.phone"/></div>
                     </div>
                     <div class="o_impsa_quote_info">
                         <div class="o_impsa_title">Cotización</div>
-                        <div class="o_impsa_label">Folio :</div>
-                        <div t-field="doc.name"/>
-                        <div class="o_impsa_label">Fecha :</div>
-                        <div class="o_impsa_date">
-                            <span t-field="doc.date_order" t-options="{'widget': 'datetime', 'format': 'MMMM d, y', 'date_only': True}"/>.
-                        </div>
-                        <div t-if="doc.partner_contact_id" class="o_impsa_attn">
-                            <span>AT'N</span>
-                            <span t-field="doc.partner_contact_id.name"/>
-                        </div>
+                        <table class="o_impsa_quote_rows">
+                            <tr>
+                                <td>Folio:</td>
+                                <td><span t-field="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td>Fecha:</td>
+                                <td><span t-field="doc.date_order" t-options="{'widget': 'datetime', 'format': 'MMMM d, y', 'date_only': True}"/></td>
+                            </tr>
+                            <tr t-if="doc.client_order_ref">
+                                <td>Ref. cliente:</td>
+                                <td><span t-field="doc.client_order_ref"/></td>
+                            </tr>
+                            <tr t-if="doc.partner_contact_id">
+                                <td>AT'N:</td>
+                                <td><span t-field="doc.partner_contact_id.name"/></td>
+                            </tr>
+                        </table>
                     </div>
                 </div>
 
@@ -125,7 +133,7 @@
                             <span t-field="doc.payment_term_id"/>
                         </div>
                         <div>
-                            <span class="o_impsa_label">Entrega</span>
+                            <span class="o_impsa_label">Entrega:</span>
                             <span t-field="doc.dropship_option"/>
                         </div>
                         <t t-set="validity_days" t-value="doc._get_report_validity_days()"/>
@@ -133,7 +141,7 @@
                             <span class="o_impsa_label">Vigencia de la cotización:</span>
                             <span t-out="validity_days"/> DÍAS
                         </div>
-                        <div class="o_impsa_small">EL FLETE CORRE A CUENTA Y RIESGO DEL CLIENTE:</div>
+                        <div class="o_impsa_small">EL FLETE CORRE A CUENTA Y RIESGO DEL CLIENTE.</div>
                     </div>
                     <div class="o_impsa_totals">
                         <table>

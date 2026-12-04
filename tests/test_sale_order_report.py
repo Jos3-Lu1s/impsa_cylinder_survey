@@ -95,5 +95,13 @@ class TestSaleOrderReport(TransactionCase):
         self.assertIn('Cam. Real a San Andrés No. 2203, C.P. 72823', html)
         self.assertIn(f'San Andrés Cholula, Puebla, {mexico.name}', html)
 
+    def test_client_order_ref(self):
+        order = self._create_order()
+        self.assertNotIn('Ref. cliente:', self._render_html(order))
+        order.client_order_ref = 'OC-PRUEBA-4521'
+        html = self._render_html(order)
+        self.assertIn('Ref. cliente:', html)
+        self.assertIn('OC-PRUEBA-4521', html)
+
     def test_custom_action_removed(self):
         self.assertFalse(self.env.ref('impsa_cylinder_survey.action_report_proforma_custom', raise_if_not_found=False))

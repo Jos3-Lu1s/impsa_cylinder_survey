@@ -10,7 +10,7 @@ $impsa-text: #222222;
     color: $impsa-text;
 
     .o_impsa_rule {
-        border-top: 1.5px solid $impsa-accent;
+        border-top: 2.5px solid $impsa-accent;
     }
 
     .o_impsa_label {
@@ -74,15 +74,20 @@ $impsa-text: #222222;
         vertical-align: bottom;
     }
 
+    // Mismo tamaño e interlineado a ambos lados para que los renglones queden alineados.
+    .o_impsa_customer,
+    .o_impsa_quote_rows {
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
     .o_impsa_customer {
         width: 60%;
-        font-size: 14px;
     }
 
     .o_impsa_quote_info {
         width: 40%;
         text-align: right;
-        font-size: 11px;
     }
 
     .o_impsa_title {
@@ -90,16 +95,18 @@ $impsa-text: #222222;
         margin-bottom: 6px;
     }
 
-    .o_impsa_date {
+    .o_impsa_quote_rows {
+        margin-left: auto;
         text-transform: uppercase;
-    }
 
-    .o_impsa_attn {
-        margin-top: 6px;
-        font-size: 14px;
+        td {
+            padding: 0;
+            text-align: left;
+        }
 
-        span + span {
-            padding-left: 60px;
+        td + td {
+            padding-left: 40px;
+            text-align: right;
         }
     }
 
@@ -128,8 +135,8 @@ $impsa-text: #222222;
             font-weight: normal;
             text-align: left;
             padding: 4px 4px;
-            border-top: 1.5px solid $impsa-accent;
-            border-bottom: 1.5px solid $impsa-accent;
+            border-top: 2.5px solid $impsa-accent;
+            border-bottom: 2.5px solid $impsa-accent;
         }
 
         td {
