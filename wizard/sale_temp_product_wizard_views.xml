@@ -17,7 +17,6 @@
                         <field name="sale_line_id" column_invisible="1"/>
                         <field name="default_code" required="1"/>
                         <field name="name"/>
-                        <field name="description_sale" optional="hide"/>
                         <field name="product_kind"/>
                         <field name="categ_id" required="1" options="{'no_create': True}"/>
                         <field name="unspsc_code_id" required="1" options="{'no_create': True}"/>

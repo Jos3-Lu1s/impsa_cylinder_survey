@@ -45,15 +45,13 @@ class SaleOrderLine(models.Model):
         super(SaleOrderLine, self - temp_lines)._compute_name()
 
     def _parse_temp_product_name(self):
-        """Separa name en código, nombre (primera línea) y descripción (resto)."""
+        """Separa el título (primera línea de name) en código y nombre."""
         self.ensure_one()
-        title, _sep, description = (self.name or '').partition('\n')
-        title = title.strip()
+        title = (self.name or '').split('\n', 1)[0].strip()
         match = TEMP_TITLE_RE.match(title)
         return {
             'default_code': match.group(1).strip() if match else False,
             'name': match.group(2).strip() if match else title,
-            'description_sale': description.strip(),
         }
 
     @api.depends('order_id.pricelist_id')

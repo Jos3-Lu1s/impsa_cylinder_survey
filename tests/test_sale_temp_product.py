@@ -71,12 +71,10 @@ class TestSaleTempProduct(AccountTestInvoicingCommon):
         self.assertEqual(with_code._parse_temp_product_name(), {
             'default_code': 'E2939',
             'name': 'SELLO X',
-            'description_sale': 'FABRICACION DE SELLO\nSEGUNDA LINEA',
         })
         self.assertEqual(without_code._parse_temp_product_name(), {
             'default_code': False,
             'name': 'SELLO SIN CODIGO',
-            'description_sale': 'Descripción',
         })
 
     def test_temp_line_keeps_name(self):
@@ -94,7 +92,6 @@ class TestSaleTempProduct(AccountTestInvoicingCommon):
         self.assertEqual(order.state, 'draft')
         self.assertEqual(wizard.line_ids.default_code, 'E2939')
         self.assertEqual(wizard.line_ids.name, 'SELLO X')
-        self.assertEqual(wizard.line_ids.description_sale, 'Desc')
         with self.assertRaises(ValidationError):
             wizard.action_convert_and_confirm()
         self.assertEqual(order.state, 'draft')
@@ -114,7 +111,8 @@ class TestSaleTempProduct(AccountTestInvoicingCommon):
         self.assertNotEqual(product, self.placeholder_variant)
         self.assertEqual(product.default_code, 'E2939')
         self.assertEqual(product.name, 'SELLO X')
-        self.assertEqual(product.description_sale, 'FABRICACION DE SELLO')
+        # La descripción es propia de cada cotización y no pasa al producto
+        self.assertFalse(product.description_sale)
         self.assertEqual(product.categ_id, self.categ)
         self.assertEqual(product.unspsc_code_id, self.unspsc)
         self.assertEqual(product.list_price, 1500.0)

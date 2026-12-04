@@ -84,7 +84,6 @@ class SaleTempProductWizardLine(models.TransientModel):
     sale_line_id = fields.Many2one('sale.order.line', string="Línea", required=True, readonly=True)
     default_code = fields.Char(string="Código interno")
     name = fields.Char(string="Nombre", required=True)
-    description_sale = fields.Text(string="Descripción")
     product_kind = fields.Selection(
         [('goods', 'Bien'), ('service', 'Servicio')],
         string="Tipo", required=True, default='goods',
@@ -110,7 +109,6 @@ class SaleTempProductWizardLine(models.TransientModel):
             'sale_line_id': line.id,
             'default_code': parsed['default_code'],
             'name': parsed['name'],
-            'description_sale': parsed['description_sale'],
         }
 
     @api.depends('default_code')
@@ -129,7 +127,6 @@ class SaleTempProductWizardLine(models.TransientModel):
         template = self.env['product.template'].sudo().create({
             'name': self.name,
             'default_code': self.default_code.strip(),
-            'description_sale': self.description_sale or False,
             'type': 'consu' if self.product_kind == 'goods' else 'service',
             'is_storable': False,
             'categ_id': self.categ_id.id,
