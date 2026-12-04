@@ -97,10 +97,10 @@ class TestSaleOrderReport(TransactionCase):
 
     def test_client_order_ref(self):
         order = self._create_order()
-        self.assertNotIn('Ref. cliente:', self._render_html(order))
+        self.assertNotIn('o_impsa_client_ref', self._render_html(order))
         order.client_order_ref = 'OC-PRUEBA-4521'
         html = self._render_html(order)
-        self.assertIn('Ref. cliente:', html)
+        self.assertIn('o_impsa_client_ref', html)
         self.assertIn('OC-PRUEBA-4521', html)
 
     def test_customer_signature(self):

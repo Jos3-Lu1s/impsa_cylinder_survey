@@ -4,11 +4,11 @@
         <field name="name">Cotización IMPSA (Carta)</field>
         <field name="format">Letter</field>
         <field name="orientation">Portrait</field>
-        <field name="margin_top">37</field>
+        <field name="margin_top">29</field>
         <field name="margin_bottom">28</field>
         <field name="margin_left">12</field>
         <field name="margin_right">12</field>
-        <field name="header_spacing">32</field>
+        <field name="header_spacing">24</field>
         <field name="header_line" eval="False"/>
         <field name="dpi">90</field>
     </record>

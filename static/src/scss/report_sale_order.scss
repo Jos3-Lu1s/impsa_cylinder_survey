@@ -114,6 +114,7 @@ $impsa-text: #222222;
 
     .o_impsa_customer {
         width: 60%;
+        text-transform: uppercase;
     }
 
     .o_impsa_quote_info {
@@ -123,7 +124,7 @@ $impsa-text: #222222;
 
     .o_impsa_title {
         font-size: 22px;
-        margin-bottom: 6px;
+        line-height: 1.2;
     }
 
     .o_impsa_quote_rows {
@@ -135,9 +136,17 @@ $impsa-text: #222222;
             text-align: left;
         }
 
-        td + td {
+        td + td,
+        td[colspan] {
             padding-left: 40px;
             text-align: right;
+        }
+
+        .o_impsa_folio td {
+            font-size: 18px;
+            font-weight: bold;
+            line-height: 1.2;
+            padding-bottom: 8px;
         }
     }
 

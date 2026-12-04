@@ -44,17 +44,14 @@
                     <div class="o_impsa_quote_info">
                         <div class="o_impsa_title">Cotización</div>
                         <table class="o_impsa_quote_rows">
-                            <tr>
-                                <td>Folio:</td>
-                                <td><span t-field="doc.name"/></td>
+                            <tr class="o_impsa_folio">
+                                <td colspan="2"><span t-field="doc.name"/></td>
                             </tr>
                             <tr>
-                                <td>Fecha:</td>
-                                <td><span t-field="doc.date_order" t-options="{'widget': 'datetime', 'format': 'MMMM d, y', 'date_only': True}"/></td>
+                                <td colspan="2"><span t-field="doc.date_order" t-options="{'widget': 'datetime', 'format': 'MMMM d, y', 'date_only': True}"/></td>
                             </tr>
-                            <tr t-if="doc.client_order_ref">
-                                <td>Ref. cliente:</td>
-                                <td><span t-field="doc.client_order_ref"/></td>
+                            <tr t-if="doc.client_order_ref" class="o_impsa_client_ref">
+                                <td colspan="2"><span t-field="doc.client_order_ref"/></td>
                             </tr>
                             <tr t-if="doc.partner_contact_id">
                                 <td>AT'N:</td>
