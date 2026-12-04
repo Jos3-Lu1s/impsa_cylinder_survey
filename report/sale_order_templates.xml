@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_saleorder_document">
+        <t t-set="doc" t-value="doc.with_context(lang=doc.partner_id.lang)"/>
+        <t t-set="o" t-value="doc"/>
+        <t t-set="company" t-value="doc.company_id.sudo()"/>
+        <t t-set="accent" t-value="company.primary_color or '#F7941D'"/>
+        <t t-set="accent_color" t-value="'color: %s;' % accent"/>
+        <t t-set="accent_border" t-value="'border-color: %s;' % accent"/>
+        <t t-set="currency_label" t-value="doc._get_report_currency_label()"/>
+
+        <div class="header o_impsa_sale_order">
+            <div class="o_impsa_header">
+                <div class="o_impsa_header_logo">
+                    <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                </div>
+                <div class="o_impsa_header_email" t-att-style="accent_color">
+                    <span t-if="company.email" t-out="company.email"/>
+                </div>
+                <div class="o_impsa_header_website" t-att-style="accent_color">
+                    <span t-if="company.website" t-out="company.website.replace('https://', '').replace('http://', '')"/>
+                </div>
+            </div>
+            <div class="o_impsa_rule o_impsa_header_rule" t-att-style="accent_border"/>
+        </div>
+
+        <div class="article o_impsa_sale_order"
+             t-att-data-oe-model="doc._name"
+             t-att-data-oe-id="doc.id"
+             t-att-data-oe-lang="doc.env.context.get('lang')">
+            <div class="page">
+                <!-- Cliente y datos de la cotización -->
+                <div class="o_impsa_heading">
+                    <div class="o_impsa_customer">
+                        <div t-field="doc.partner_id.name"/>
+                        <div t-if="doc.partner_id.phone">Tels : <span t-field="doc.partner_id.phone"/></div>
+                        <t t-set="customer_address" t-value="', '.join(filter(None, [doc.partner_id.street, doc.partner_id.street2, doc.partner_id.city]))"/>
+                        <div t-if="customer_address" t-out="customer_address"/>
+                    </div>
+                    <div class="o_impsa_quote_info">
+                        <div class="o_impsa_title">Cotización</div>
+                        <div class="o_impsa_label">Folio :</div>
+                        <div t-field="doc.name"/>
+                        <div class="o_impsa_label">Fecha :</div>
+                        <div class="o_impsa_date">
+                            <span t-field="doc.date_order" t-options="{'widget': 'datetime', 'format': 'MMMM d, y', 'date_only': True}"/>.
+                        </div>
+                        <div t-if="doc.partner_contact_id" class="o_impsa_attn">
+                            <span>AT'N</span>
+                            <span t-field="doc.partner_contact_id.name"/>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="o_impsa_greeting">
+                    Por este conducto nos es muy grato enviarle un cordial saludo y a la vez, permitirnos
+                    someter a su amable consideración nuestro mejor presupuesto en base a las siguientes partidas:
+                </p>
+
+                <!-- Partidas -->
+                <table class="o_impsa_lines">
+                    <thead>
+                        <tr>
+                            <th class="o_impsa_col_qty" t-att-style="accent_border">Cant.</th>
+                            <th class="o_impsa_col_uom" t-att-style="accent_border">Unid.</th>
+                            <th class="o_impsa_col_desc o_impsa_spaced" t-att-style="accent_border">Descripción</th>
+                            <th class="o_impsa_col_amount" t-att-style="accent_border">P.Unitario</th>
+                            <th class="o_impsa_col_amount" t-att-style="accent_border">Importe</th>
+                            <th class="o_impsa_col_cur" t-att-style="accent_border">Mon</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <t t-foreach="doc.order_line.filtered(lambda l: not l.is_downpayment)" t-as="line">
+                            <tr t-if="line.display_type in ('line_section', 'line_subsection')" class="o_impsa_section">
+                                <td colspan="6"><span t-field="line.name"/></td>
+                            </tr>
+                            <tr t-elif="line.display_type == 'line_note'" class="o_impsa_note">
+                                <td colspan="6"><span t-field="line.name"/></td>
+                            </tr>
+                            <tr t-else="">
+                                <td class="o_impsa_col_qty">
+                                    <span t-field="line.product_uom_qty" t-options="{'widget': 'float', 'precision': 2}"/>
+                                </td>
+                                <td class="o_impsa_col_uom">
+                                    <span t-field="line.product_uom_id.name"/>
+                                </td>
+                                <td class="o_impsa_col_desc">
+                                    <span t-field="line.name"/>
+                                </td>
+                                <td class="o_impsa_col_amount">
+                                    <span t-field="line.price_unit" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
+                                </td>
+                                <td class="o_impsa_col_amount">
+                                    <span t-field="line.price_subtotal" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
+                                </td>
+                                <td class="o_impsa_col_cur" t-out="currency_label"/>
+                            </tr>
+                        </t>
+                    </tbody>
+                </table>
+                <div class="o_impsa_rule" t-att-style="accent_border"/>
+
+                <!-- Condiciones y totales -->
+                <div class="o_impsa_summary">
+                    <div class="o_impsa_conditions">
+                        <div>
+                            <span class="o_impsa_label">Tiempo de entrega:</span>
+                            <t t-if="doc.delivery_days">
+                                <t t-if="doc.delivery_days &gt;= 7">
+                                    <span t-out="round(doc.delivery_days / 7)"/> semanas
+                                    (<span t-out="doc.delivery_days"/> días)
+                                </t>
+                                <t t-else="">
+                                    <span t-out="doc.delivery_days"/> días
+                                </t>
+                            </t>
+                            <t t-else="">No definido</t>
+                        </div>
+                        <div>
+                            <span class="o_impsa_label">Condiciones de pago:</span>
+                            <span t-field="doc.payment_term_id"/>
+                        </div>
+                        <div>
+                            <span class="o_impsa_label">Entrega</span>
+                            <span t-field="doc.dropship_option"/>
+                        </div>
+                        <t t-set="validity_days" t-value="doc._get_report_validity_days()"/>
+                        <div t-if="validity_days is not False">
+                            <span class="o_impsa_label">Vigencia de la cotización:</span>
+                            <span t-out="validity_days"/> DÍAS
+                        </div>
+                        <div class="o_impsa_small">EL FLETE CORRE A CUENTA Y RIESGO DEL CLIENTE:</div>
+                    </div>
+                    <div class="o_impsa_totals">
+                        <table>
+                            <tr>
+                                <td>Importe</td>
+                                <td><span t-out="doc._get_report_gross_amount()" t-options="{'widget': 'monetary', 'display_currency': doc.currency_id}"/></td>
+                            </tr>
+                            <tr class="o_impsa_totals_gap">
+                                <td>Subtotal</td>
+                                <td><span t-field="doc.amount_untaxed"/></td>
+                            </tr>
+                            <tr>
+                                <td>I.V.A.</td>
+                                <td><span t-field="doc.amount_tax"/></td>
+                            </tr>
+                            <tr>
+                                <td>TOTAL</td>
+                                <td><span t-field="doc.amount_total"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Bancos -->
+                <t t-set="banks" t-value="company.partner_id.bank_ids"/>
+                <div t-if="banks" class="o_impsa_banks">
+                    <p>En caso de vernos favorecidos con su pedido favor de depositar en la cuenta de su preferencia:</p>
+                    <div class="o_impsa_bank_list">
+                        <div t-foreach="banks" t-as="bank" class="o_impsa_bank">
+                            <div t-out="bank.bank_id.name"/>
+                            <div>No. de Cuenta: <span t-out="bank.acc_number"/></div>
+                            <div t-if="bank.l10n_mx_edi_clabe">Clabe: <span t-out="bank.l10n_mx_edi_clabe"/></div>
+                            <div t-if="bank.branch_code">No de Sucursal: <span t-out="bank.branch_code"/></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Firma -->
+                <div class="o_impsa_signature">
+                    <p>Sin otro particular por el momento, quedo de usted.</p>
+                    <p class="o_impsa_regards">Atentamente,</p>
+                    <div t-field="doc.user_id.name"/>
+                    <div t-if="doc.user_id.partner_id.function" t-out="doc.user_id.partner_id.function"/>
+                    <div t-if="doc.user_id.email">Email: <span t-out="doc.user_id.email"/></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer o_impsa_sale_order">
+            <div class="o_impsa_rule" t-att-style="accent_border"/>
+            <div class="o_impsa_footer">
+                <div class="o_impsa_footer_text" t-att-style="accent_color" t-if="not is_html_empty(company.report_footer)" t-field="company.report_footer"/>
+                <div class="o_impsa_footer_address" t-field="company.partner_id" t-options="{'widget': 'contact', 'fields': ['address'], 'no_marker': True}"/>
+            </div>
+            <div class="o_impsa_page">
+                <div>Página :</div>
+                <div><span class="page"/></div>
+            </div>
+        </div>
+    </template>
+
+    <template id="report_saleorder_raw" inherit_id="sale.report_saleorder_raw">
+        <xpath expr="//t[@t-call='sale.report_saleorder_document']" position="attributes">
+            <attribute name="t-call">impsa_cylinder_survey.report_saleorder_document</attribute>
+        </xpath>
+    </template>
+</odoo>

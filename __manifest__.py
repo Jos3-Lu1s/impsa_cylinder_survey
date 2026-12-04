@@ -51,7 +51,6 @@ Integración con procesos:
         # 'data/paper_format.xml',
         "reports/report_actions.xml",
         # 'reports/cylinder_survey_report.xml',
-        "data/paperformat.xml",
         "data/paperformat_invoice_cfdi.xml",  # <-- NUEVO
         "reports/report_invoice_cfdi.xml",  # <-- NUEVO
         "views/cylinder_survey_views.xml",
@@ -61,7 +60,8 @@ Integración con procesos:
         "views/crm_adition.xml",
         "views/purchase_views.xml",
         # "views/approval_request_views.xml",
-        "reports/report_proforma.xml",
+        "report/sale_order_reports.xml",
+        "report/sale_order_templates.xml",
         "reports/report_cut_order.xml",
         "views/apu_survey_views.xml",
         "views/integration_menu.xml",
@@ -84,6 +84,9 @@ Integración con procesos:
             "impsa_cylinder_survey/static/src/js/date_after_field.js",
             "impsa_cylinder_survey/static/src/js/sale_temp_product_field.js",
             "impsa_cylinder_survey/static/src/css/sale_order_line_controls.css",
+        ],
+        "web.report_assets_common": [
+            "impsa_cylinder_survey/static/src/scss/report_sale_order.scss",
         ],
     },
     "installable": True,

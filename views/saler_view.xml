@@ -28,7 +28,7 @@
                 </xpath>
 
                 <xpath expr="//button[@name='sale.action_report_saleorder']" position="replace">
-                    <button name="action_print_proforma_custom" type="object" string="Imprimir" class="btn-primary"/>
+                    <button name="sale.action_report_saleorder" type="action" string="Imprimir" class="btn-primary"/>
                 </xpath>
                 <xpath expr="//field[@name='pricelist_id']" position="attributes">
                     <attribute name="invisible">1</attribute>
@@ -131,8 +131,10 @@
 
 
 
-        <record id="sale.email_template_edi_sale" model="mail.template">
-            <field name="report_template_ids" eval="[(6, 0, [ref('impsa_cylinder_survey.action_report_proforma_custom')])]"/>
-        </record>
+        <!-- La plantilla es noupdate en sale: un <record> solo se aplicaría al instalar. -->
+        <function model="mail.template" name="write">
+            <value eval="[ref('sale.email_template_edi_sale')]"/>
+            <value eval="{'report_template_ids': [Command.set([ref('sale.action_report_saleorder')])]}"/>
+        </function>
     </data>
 </odoo>

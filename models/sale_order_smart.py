@@ -1,7 +1,6 @@
 from odoo import models, fields, api, _
 from datetime import date
 from odoo.exceptions import UserError, ValidationError
-import base64
 
 
 class SaleOrderSmart(models.Model):
@@ -98,11 +97,6 @@ class SaleOrderSmart(models.Model):
             "res_id": self.survey_id.id,
         }
 
-    def action_print_proforma_custom(self):
-        return self.env.ref(
-            "impsa_cylinder_survey.action_report_proforma_custom"
-        ).report_action(self)
-
     @api.depends("commitment_date")
     def _compute_delivery_days(self):
         for record in self:
@@ -143,6 +137,32 @@ class SaleOrderSmart(models.Model):
         self.ensure_one()
         return self.name
 
+    def _get_report_gross_amount(self):
+        # Importe antes de descuentos de las partidas cotizadas.
+        self.ensure_one()
+        lines = self.order_line.filtered(lambda l: not l.display_type and not l.is_downpayment)
+        return sum(line.product_uom_qty * line.price_unit for line in lines)
+
+    def _get_report_validity_days(self):
+        self.ensure_one()
+        if not self.validity_date:
+            return False
+        # date_order está en UTC; validity_date se calcula con la fecha local.
+        order_date = fields.Date.context_today(self, self.date_order)
+        return (self.validity_date - order_date).days
+
+    def _get_report_currency_label(self):
+        self.ensure_one()
+        return "M.N." if self.currency_id.name == "MXN" else self.currency_id.name
+
+    @api.model
+    def _clear_quotation_report_name_translations(self):
+        # El nombre del PDF es solo el folio: sin traducciones es igual en todos los idiomas.
+        report = self.env.ref("sale.action_report_saleorder")
+        langs = [code for code, _name in self.env["res.lang"].get_installed() if code != "en_US"]
+        if langs:
+            report.update_field_translations("print_report_name", dict.fromkeys(langs, False))
+
     def action_view_crm_lead(self):
         self.ensure_one()
         return {
@@ -152,39 +172,6 @@ class SaleOrderSmart(models.Model):
             "view_mode": "form",
             "res_id": self.opportunity_id.id,
         }
-
-    def action_quotation_send(self):
-        self.ensure_one()
-
-        # ── Generar PDF pasando el xml_id como string ─────────────────
-        report = self.env["ir.actions.report"]
-        pdf_content, _ = report.sudo()._render_qweb_pdf(
-            "impsa_cylinder_survey.action_report_proforma_custom", res_ids=[self.id]
-        )
-
-        # ── Crear adjunto ─────────────────────────────────────────────
-        attachment = (
-            self.env["ir.attachment"]
-            .sudo()
-            .create(
-                {
-                    "name": f"{self.name}.pdf",
-                    "type": "binary",
-                    "datas": base64.b64encode(pdf_content),
-                    "res_model": "sale.order",
-                    "res_id": self.id,
-                    "mimetype": "application/pdf",
-                }
-            )
-        )
-
-        # ── Llamar al wizard nativo con el adjunto reemplazado ────────
-        result = super().action_quotation_send()
-
-        if isinstance(result, dict) and result.get("context"):
-            result["context"]["default_attachment_ids"] = [attachment.id]
-
-        return result
 
     @api.depends("partner_id")
     def _compute_partner_contact_ids(self):
