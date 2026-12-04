@@ -182,10 +182,21 @@
                 <!-- Firma -->
                 <div class="o_impsa_signature">
                     <p>Sin otro particular por el momento, quedo de usted.</p>
-                    <p class="o_impsa_regards">Atentamente,</p>
-                    <div t-field="doc.user_id.name"/>
-                    <div t-if="doc.user_id.partner_id.function" t-out="doc.user_id.partner_id.function"/>
-                    <div t-if="doc.user_id.email">Email: <span t-out="doc.user_id.email"/></div>
+                    <div class="o_impsa_signature_row">
+                        <div class="o_impsa_signature_seller">
+                            <p class="o_impsa_regards">Atentamente,</p>
+                            <div t-field="doc.user_id.name"/>
+                            <div t-if="doc.user_id.partner_id.function" t-out="doc.user_id.partner_id.function"/>
+                            <div t-if="doc.user_id.email">Email: <span t-out="doc.user_id.email"/></div>
+                        </div>
+                        <!-- Firma del cliente desde el portal -->
+                        <div t-if="doc.signature" class="o_impsa_signature_customer">
+                            <p class="o_impsa_regards">Aceptado por el cliente:</p>
+                            <img t-att-src="image_data_uri(doc.signature)" alt="Firma"/>
+                            <div t-field="doc.signed_by"/>
+                            <div t-if="doc.signed_on">Fecha: <span t-field="doc.signed_on" t-options="{'widget': 'datetime', 'format': 'MMMM d, y', 'date_only': True}"/></div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

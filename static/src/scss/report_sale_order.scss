@@ -263,6 +263,33 @@ $impsa-text: #222222;
         }
     }
 
+    .o_impsa_signature_row {
+        display: table;
+        width: 100%;
+    }
+
+    .o_impsa_signature_seller,
+    .o_impsa_signature_customer {
+        display: table-cell;
+        width: 50%;
+        vertical-align: top;
+    }
+
+    .o_impsa_signature_customer {
+        text-align: right;
+
+        p {
+            margin-bottom: 6px;
+        }
+
+        img {
+            display: block;
+            max-height: 2.5cm;
+            max-width: 7cm;
+            margin: 0 0 4px auto;
+        }
+    }
+
     // Pie
     .o_impsa_footer {
         display: table;

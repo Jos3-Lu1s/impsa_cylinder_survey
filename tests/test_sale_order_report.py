@@ -103,5 +103,16 @@ class TestSaleOrderReport(TransactionCase):
         self.assertIn('Ref. cliente:', html)
         self.assertIn('OC-PRUEBA-4521', html)
 
+    def test_customer_signature(self):
+        order = self._create_order()
+        self.assertNotIn('Aceptado por el cliente:', self._render_html(order))
+        order.write({
+            'signature': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+            'signed_by': 'FIRMANTE-PRUEBA-IMPSA',
+        })
+        html = self._render_html(order)
+        self.assertIn('Aceptado por el cliente:', html)
+        self.assertIn('FIRMANTE-PRUEBA-IMPSA', html)
+
     def test_custom_action_removed(self):
         self.assertFalse(self.env.ref('impsa_cylinder_survey.action_report_proforma_custom', raise_if_not_found=False))
