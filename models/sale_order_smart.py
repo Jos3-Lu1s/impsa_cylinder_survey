@@ -1,6 +1,6 @@
 from odoo import models, fields, api, _
 from datetime import date
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 import base64
 
 
@@ -226,10 +226,10 @@ class SaleOrderSmart(models.Model):
         for order in self:
             lead = order.opportunity_id
 
-            if not lead and order.apu_id:
-                lead = order.apu_id.lead_id or (
-                    order.apu_id.survey_id and order.apu_id.survey_id.lead_id
-                )
+            # apu_id está restringido al grupo APU; se lee con sudo
+            apu = order.sudo().apu_id
+            if not lead and apu:
+                lead = apu.lead_id or (apu.survey_id and apu.survey_id.lead_id)
 
             # ✅ lead._sync_stage_from_type, NO self.env['crm.lead']
             if lead and lead._name == "crm.lead":
@@ -238,9 +238,39 @@ class SaleOrderSmart(models.Model):
 
         return result
 
-    # ✅ action_confirm ya no necesita lógica extra
     def action_confirm(self):
+        # Las líneas temporales se convierten en productos antes de confirmar
+        if not self.env.context.get('impsa_temp_converted'):
+            with_temp = self.filtered(lambda o: o.order_line.filtered('is_temp_product'))
+            if with_temp:
+                if len(self) > 1:
+                    raise UserError(_(
+                        "Estas órdenes tienen productos temporales y deben confirmarse una por una: %s",
+                        ", ".join(with_temp.mapped('name')),
+                    ))
+                return self.env['impsa.sale.temp.product.wizard']._action_open_for_order(self)
         return super().action_confirm()
+
+    def _validate_order(self):
+        # Desde el portal no hay asistente: la orden queda firmada sin confirmar
+        with_temp = self.filtered(lambda o: o.order_line.filtered('is_temp_product'))
+        for order in with_temp:
+            responsible = order.user_id or order.create_uid
+            order.activity_schedule(
+                'mail.mail_activity_data_todo',
+                user_id=responsible.id,
+                summary=_("Confirmar venta con productos temporales"),
+                note=_(
+                    "El cliente firmó la cotización. Confirma la venta para "
+                    "convertir los productos temporales en productos reales."
+                ),
+            )
+            order.message_post(body=_(
+                "La cotización se firmó, pero no se confirmó porque tiene productos "
+                "temporales. Un vendedor debe confirmarla desde el backend."
+            ))
+        if self - with_temp:
+            return super(SaleOrderSmart, self - with_temp)._validate_order()
 
     # ══ NUEVO: BLOQUEO DE FACTURA (Material de línea) ═══════════════
 

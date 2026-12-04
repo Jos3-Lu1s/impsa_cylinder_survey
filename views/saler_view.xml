@@ -40,6 +40,27 @@
                     <attribute name="domain">product_template_domain</attribute>
                 </xpath>
 
+                <!-- Líneas de producto temporal -->
+                <xpath expr="//field[@name='order_line']/list/control/create[@name='add_product_control']" position="after">
+                    <create name="add_temp_product_control" string="Agregar producto temporal" context="{'impsa_temp_line': True}"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/list/field[@name='product_template_id']" position="before">
+                    <field name="is_temp_product" column_invisible="1"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban/control/create[@name='add_product_control']" position="after">
+                    <create name="add_temp_product_control" string="Agregar producto temporal" context="{'impsa_temp_line': True}"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban/field[@name='display_type']" position="after">
+                    <field name="is_temp_product"/>
+                    <field name="name"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban//main//field[@name='product_id']" position="attributes">
+                    <attribute name="invisible">is_temp_product</attribute>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban//main//field[@name='product_id']" position="after">
+                    <span t-if="record.is_temp_product.raw_value" class="fw-bold" t-out="(record.name.value || '').split('\n')[0]"/>
+                </xpath>
+
 
                 <!-- ══ NUEVO: BLOQUEO DE FACTURA (Material de línea) ════ -->
 
