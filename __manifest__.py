@@ -48,11 +48,9 @@ Integración con procesos:
         "data/sale_temp_product_data.xml",
         #'data/approval_data.xml',
         #'data/employee_data.xml',
-        # 'data/paper_format.xml',
-        "reports/report_actions.xml",
-        # 'reports/cylinder_survey_report.xml',
-        "data/paperformat_invoice_cfdi.xml",  # <-- NUEVO
-        "reports/report_invoice_cfdi.xml",  # <-- NUEVO
+        "report/report_actions.xml",
+        "data/paperformat_invoice_cfdi.xml",
+        "report/report_invoice_cfdi.xml",
         "views/cylinder_survey_views.xml",
         "views/cylinder_options_views.xml",
         "views/cylinder_materials_views.xml",
@@ -62,7 +60,7 @@ Integración con procesos:
         # "views/approval_request_views.xml",
         "report/sale_order_reports.xml",
         "report/sale_order_templates.xml",
-        "reports/report_cut_order.xml",
+        "report/report_cut_order.xml",
         "views/apu_survey_views.xml",
         "views/integration_menu.xml",
         "views/saler_view.xml",
