@@ -220,10 +220,20 @@ $impsa-text: #222222;
             font-weight: bold;
             background-color: #EFEFEF;
             padding: 5px 8px;
+
+            // Alineado a la derecha igual que los importes de las partidas.
+            &.o_impsa_col_amount,
+            &.o_impsa_col_cur {
+                padding-right: 4px;
+            }
         }
 
         .o_impsa_subsection td {
             font-weight: bold;
+        }
+
+        .o_impsa_section_total {
+            white-space: nowrap;
         }
 
         .o_impsa_note td {

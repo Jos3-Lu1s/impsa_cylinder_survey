@@ -79,34 +79,83 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <t t-foreach="doc.order_line.filtered(lambda l: not l.is_downpayment)" t-as="line">
-                            <tr t-if="line.display_type == 'line_section'" class="o_impsa_section">
-                                <td colspan="6"><span t-field="line.name"/></td>
+                        <t t-set="current_section" t-value="None"/>
+                        <t t-set="collapse_prices" t-value="False"/>
+                        <t t-set="is_optional" t-value="False"/>
+                        <t t-foreach="doc._get_report_lines()" t-as="line">
+                            <t t-set="is_section" t-value="line.display_type == 'line_section'"/>
+                            <t t-set="is_subsection" t-value="line.display_type == 'line_subsection'"/>
+                            <t t-if="is_section">
+                                <t t-set="current_section" t-value="line"/>
+                                <t t-set="collapse_prices" t-value="line.collapse_prices"/>
+                                <t t-set="is_optional" t-value="line._get_report_is_optional()"/>
+                            </t>
+                            <t t-elif="is_subsection">
+                                <t t-set="collapse_prices" t-value="line.parent_id.collapse_prices or line.collapse_prices"/>
+                                <t t-set="is_optional" t-value="line._get_report_is_optional()"/>
+                            </t>
+
+                            <t t-if="is_section or is_subsection">
+                                <t t-set="show_section_total" t-value="not is_optional and (is_section or not line.parent_id.collapse_prices)"/>
+                                <tr t-if="not line.collapse_composition" name="tr_section" t-att-class="'o_impsa_section' if is_section else 'o_impsa_subsection'">
+                                    <td t-if="is_subsection" colspan="2"/>
+                                    <td name="td_section_name"
+                                        t-att-colspan="(4 if show_section_total else 6) - (2 if is_subsection else 0)"
+                                        t-att-class="'o_impsa_col_desc' if is_subsection else None">
+                                        <span t-field="line.name"/>
+                                        <t t-if="is_optional"> (OPCIONAL)</t>
+                                    </td>
+                                    <t t-if="show_section_total">
+                                        <td name="td_section_subtotal" class="o_impsa_col_amount o_impsa_section_total">
+                                            <span t-out="line._get_section_totals('price_subtotal')" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
+                                        </td>
+                                        <td name="td_section_currency" class="o_impsa_col_cur" t-out="currency_label"/>
+                                    </t>
+                                </tr>
+                                <!-- Ocultar composición: la sección se imprime como una sola fila resumen -->
+                                <t t-if="line.collapse_composition">
+                                    <tr t-foreach="line._get_grouped_section_summary(display_taxes=False)" t-as="section_line"
+                                        name="tr_section_summary"
+                                        t-att-class="'o_impsa_section o_impsa_section_summary' if is_section else 'o_impsa_subsection o_impsa_section_summary'">
+                                        <td name="td_section_summary_quantity" class="o_impsa_col_qty">
+                                            <span t-out="1.0" t-options="{'widget': 'float', 'precision': 2}"/>
+                                        </td>
+                                        <td name="td_section_summary_uom" class="o_impsa_col_uom">Unidades</td>
+                                        <td name="td_section_summary_name" class="o_impsa_col_desc">
+                                            <span t-field="line.name"/>
+                                        </td>
+                                        <td name="td_section_summary_priceunit" class="o_impsa_col_amount">
+                                            <span t-out="section_line['price_subtotal']" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
+                                        </td>
+                                        <td name="td_section_summary_subtotal" class="o_impsa_col_amount">
+                                            <span t-out="section_line['price_subtotal']" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
+                                        </td>
+                                        <td name="td_section_summary_currency" class="o_impsa_col_cur" t-out="currency_label"/>
+                                    </tr>
+                                </t>
+                            </t>
+                            <tr t-elif="line.display_type == 'line_note'" name="tr_note" class="o_impsa_note">
+                                <td name="td_note_name" colspan="6"><span t-field="line.name"/></td>
                             </tr>
-                            <tr t-elif="line.display_type == 'line_subsection'" class="o_impsa_subsection">
-                                <td colspan="2"/>
-                                <td colspan="4" class="o_impsa_col_desc"><span t-field="line.name"/></td>
-                            </tr>
-                            <tr t-elif="line.display_type == 'line_note'" class="o_impsa_note">
-                                <td colspan="6"><span t-field="line.name"/></td>
-                            </tr>
-                            <tr t-else="">
-                                <td class="o_impsa_col_qty">
+                            <tr t-else="" name="tr_product">
+                                <td name="td_product_quantity" class="o_impsa_col_qty">
                                     <span t-field="line.product_uom_qty" t-options="{'widget': 'float', 'precision': 2}"/>
                                 </td>
-                                <td class="o_impsa_col_uom">
+                                <td name="td_product_uom" class="o_impsa_col_uom">
                                     <span t-field="line.product_uom_id.name"/>
                                 </td>
-                                <td class="o_impsa_col_desc">
+                                <td name="td_product_name" class="o_impsa_col_desc">
                                     <span t-field="line.name"/>
                                 </td>
-                                <td class="o_impsa_col_amount">
-                                    <span t-field="line.price_unit" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
+                                <td name="td_product_priceunit" class="o_impsa_col_amount">
+                                    <span t-if="not collapse_prices" t-field="line.price_unit" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
                                 </td>
-                                <td class="o_impsa_col_amount">
-                                    <span t-field="line.price_subtotal" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
+                                <td name="td_product_subtotal" class="o_impsa_col_amount">
+                                    <span t-if="not collapse_prices and not is_optional" t-field="line.price_subtotal" t-options="{'widget': 'float', 'precision': doc.currency_id.decimal_places}"/>
                                 </td>
-                                <td class="o_impsa_col_cur" t-out="currency_label"/>
+                                <td name="td_product_currency" class="o_impsa_col_cur">
+                                    <t t-if="not collapse_prices and not is_optional" t-out="currency_label"/>
+                                </td>
                             </tr>
                         </t>
                     </tbody>

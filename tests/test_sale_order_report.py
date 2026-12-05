@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 
 from odoo import Command
@@ -116,3 +117,111 @@ class TestSaleOrderReport(TransactionCase):
 
     def test_custom_action_removed(self):
         self.assertFalse(self.env.ref('impsa_cylinder_survey.action_report_proforma_custom', raise_if_not_found=False))
+
+    # Personalizaciones de sección (SPEC 04)
+
+    def _line(self, name, price, qty=1, **values):
+        return Command.create({
+            'product_id': self.product.id, 'name': name, 'product_uom_qty': qty, 'price_unit': price, **values,
+        })
+
+    def _section(self, name, display_type='line_section', **values):
+        return Command.create({'display_type': display_type, 'name': name, **values})
+
+    def _section_row(self, html, name):
+        rows = re.findall(r'<tr[^>]*name="tr_section".*?</tr>', html, re.S)
+        return next(row for row in rows if name in row)
+
+    def test_collapse_prices(self):
+        order = self._create_order([
+            self._section('SECCION-SIN-PRECIOS', collapse_prices=True),
+            self._line('PARTIDA-SIN-PRECIO', 61.50, qty=2),
+        ])
+        html = self._render_html(order)
+        self.assertIn('PARTIDA-SIN-PRECIO', html)
+        self.assertIn('123.00', self._section_row(html, 'SECCION-SIN-PRECIOS'))
+        self.assertNotIn('61.50', html)
+
+    def test_subsection_inherits_collapse_prices(self):
+        order = self._create_order([
+            self._section('SECCION-OCULTA', collapse_prices=True),
+            self._section('SUB-HEREDADA', 'line_subsection'),
+            self._line('PARTIDA-HEREDADA', 41.30),
+            self._section('SECCION-NORMAL'),
+            self._section('SUB-OCULTA', 'line_subsection', collapse_prices=True),
+            self._line('PARTIDA-OCULTA', 52.40),
+            self._section('SUB-HERMANA', 'line_subsection'),
+            self._line('PARTIDA-HERMANA', 63.70),
+        ])
+        html = self._render_html(order)
+        # Las bandas sí muestran el subtotal; el precio se busca fuera de ellas.
+        without_bands = re.sub(r'<tr[^>]*name="tr_section".*?</tr>', '', html, flags=re.S)
+        self.assertNotIn('41.30', without_bands)
+        self.assertNotIn('o_impsa_section_total', self._section_row(html, 'SUB-HEREDADA'))
+        self.assertNotIn('52.40', without_bands)
+        # Una subsección hermana no hereda Ocultar precios de la anterior.
+        product_rows = re.findall(r'<tr[^>]*name="tr_product".*?</tr>', html, re.S)
+        sibling_row = next(row for row in product_rows if 'PARTIDA-HERMANA' in row)
+        self.assertIn('63.70', sibling_row)
+
+    def test_collapse_composition(self):
+        order = self._create_order([
+            self._section('SECCION-COMPUESTA', collapse_composition=True),
+            self._line('PARTIDA-COMPUESTA-A', 100.0),
+            self._line('PARTIDA-COMPUESTA-B', 25.0, qty=2),
+        ])
+        html = self._render_html(order)
+        self.assertNotIn('PARTIDA-COMPUESTA-A', html)
+        self.assertNotIn('PARTIDA-COMPUESTA-B', html)
+        # Una sola fila, como el core: sin banda aparte.
+        self.assertNotIn('name="tr_section"', html)
+        summaries = re.findall(r'<tr[^>]*name="tr_section_summary".*?</tr>', html, re.S)
+        self.assertEqual(len(summaries), 1)
+        summary = summaries[0]
+        self.assertIn('o_impsa_section', summary)
+        self.assertIn('SECCION-COMPUESTA', summary)
+        self.assertIn('Unidades', summary)
+        self.assertIn('150.00', summary)
+
+    def test_section_subtotals(self):
+        order = self._create_order([
+            self._section('SECCION-UNO'),
+            self._line('PARTIDA-UNO', 210.0),
+            self._section('SECCION-DOS'),
+            self._line('PARTIDA-DOS', 330.0),
+        ])
+        html = self._render_html(order)
+        for name, amount in (('SECCION-UNO', '210.00'), ('SECCION-DOS', '330.00')):
+            total = re.search(r'o_impsa_section_total.*?</td>', self._section_row(html, name), re.S).group()
+            self.assertIn(amount, total)
+
+    def test_optional_section(self):
+        order = self._create_order([
+            self._section('SECCION-OPCIONAL', is_optional=True),
+            self._line('PARTIDA-OPCIONAL', 77.70, qty=0),
+        ])
+        html = self._render_html(order)
+        band = self._section_row(html, 'SECCION-OPCIONAL')
+        self.assertIn('(OPCIONAL)', band)
+        self.assertNotIn('o_impsa_section_total', band)
+        self.assertIn('77.70', html)
+
+    def test_unsupported_warning(self):
+        self.assertFalse(self._create_order().report_unsupported_warning)
+
+        order = self._create_order([self._line('PARTIDA-DESCUENTO', 100.0, discount=10.0)])
+        self.assertIn('descuentos', order.report_unsupported_warning)
+
+        country = self.env.company.account_fiscal_country_id
+        taxes = self.env['account.tax'].create([{
+            'name': f'Impuesto prueba {amount}', 'amount': amount, 'type_tax_use': 'sale',
+            'country_id': country.id,
+            'tax_group_id': self.env['account.tax.group'].create({
+                'name': f'Grupo prueba {amount}', 'country_id': country.id,
+            }).id,
+        } for amount in (16.0, 8.0)])
+        order = self._create_order([self._line('PARTIDA-IMPUESTOS', 100.0, tax_ids=[Command.set(taxes.ids)])])
+        self.assertIn('varios impuestos', order.report_unsupported_warning)
+
+        order = self._create_order([self._line('PARTIDA-DOCENA', 100.0, product_uom_id=self.env.ref('uom.product_uom_dozen').id)])
+        self.assertIn('unidades de medida', order.report_unsupported_warning)

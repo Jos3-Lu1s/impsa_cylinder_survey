@@ -101,6 +101,10 @@
                             La orden está confirmada, pero la entrega aún no ha sido validada en Inventario.
                         </span>
                     </div>
+                    <!-- Funciones que el PDF de cotización todavía no soporta -->
+                    <div class="alert alert-warning" role="alert" invisible="not report_unsupported_warning">
+                        <field name="report_unsupported_warning" class="fw-bold"/>
+                    </div>
                 </xpath>
 
             </field>

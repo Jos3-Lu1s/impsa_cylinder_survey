@@ -54,6 +54,14 @@ class SaleOrderLine(models.Model):
             'name': match.group(2).strip() if match else title,
         }
 
+    def _get_report_is_optional(self):
+        self.ensure_one()
+        if self.display_type == 'line_section':
+            return self.is_optional
+        if self.display_type == 'line_subsection':
+            return self.is_optional or self.parent_id.is_optional
+        return self._is_line_optional()
+
     @api.depends('order_id.pricelist_id')
     def _compute_product_template_domain(self):
         placeholder = self.env['product.template']._get_temp_placeholder()

@@ -43,6 +43,11 @@ class SaleOrderSmart(models.Model):
         string="APU", compute="_compute_apu_survey_count", compute_sudo=True
     )
 
+    report_unsupported_warning = fields.Text(
+        string="Aviso del reporte de cotización",
+        compute="_compute_report_unsupported_warning",
+    )
+
     partner_contact_ids = fields.Many2many(
         "res.partner",
         string="Contactos de la Empresa",
@@ -142,6 +147,55 @@ class SaleOrderSmart(models.Model):
         self.ensure_one()
         lines = self.order_line.filtered(lambda l: not l.display_type and not l.is_downpayment)
         return sum(line.product_uom_qty * line.price_unit for line in lines)
+
+    def _get_report_lines(self):
+        # Mismas líneas que el reporte nativo, sin anticipos.
+        self.ensure_one()
+        return self._get_order_lines_to_report().filtered(lambda l: not l.is_downpayment)
+
+    @api.depends(
+        "order_line.discount",
+        "order_line.product_id",
+        "order_line.product_uom_id",
+        "order_line.combo_item_id",
+        "order_line.is_downpayment",
+        "tax_totals",
+    )
+    def _compute_report_unsupported_warning(self):
+        for order in self:
+            features = order._get_report_unsupported_features()
+            order.report_unsupported_warning = _(
+                "El PDF de la cotización no muestra correctamente: %(features)s. "
+                "Contacte a los implementadores para agregar esta función.",
+                features=", ".join(features),
+            ) if features else False
+
+    def _get_report_unsupported_features(self):
+        # Casos que el PDF IMPSA todavía no imprime como el reporte nativo.
+        self.ensure_one()
+        lines = self.order_line.filtered(lambda l: not l.display_type)
+        tax_totals = self.tax_totals or {}
+        tax_group_count = sum(len(subtotal["tax_groups"]) for subtotal in tax_totals.get("subtotals", []))
+        checks = [
+            (_("descuentos"), any(lines.mapped("discount"))),
+            (
+                _("varios impuestos o redondeo"),
+                tax_group_count > 1 or "cash_rounding_base_amount_currency" in tax_totals,
+            ),
+            (
+                _("anticipos facturados"),
+                any(l.is_downpayment and not l.display_type for l in self._get_order_lines_to_report()),
+            ),
+            (
+                _("productos combo"),
+                any(l.product_type == "combo" or l.combo_item_id for l in lines),
+            ),
+            (
+                _("unidades de medida distintas a la del producto"),
+                any(l.product_id and l.product_uom_id != l.product_id.uom_id for l in lines),
+            ),
+        ]
+        return [label for label, found in checks if found]
 
     def _get_report_validity_days(self):
         self.ensure_one()
