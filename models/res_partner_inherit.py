@@ -7,7 +7,8 @@ class ResPartnerInherit(models.Model):
 
     display_name = fields.Char(recursive=True)
     code_partner = fields.Char(string="Codigo", help="Codigo de contacto", readonly=True, copy=False, index=True)
-    
+    supplier_number = fields.Char(string="Número de proveedor", copy=False, tracking=True, help="Número con el que este cliente tiene registrado a IMPSA como proveedor")
+
     @api.model
     def create(self, vals_list: Union[dict, list]):
         if isinstance(vals_list, dict):

@@ -7,8 +7,7 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='partner_shipping_id']" position="before">
                 <field name="supplier_number"
-                        invisible="move_type != 'out_invoice'"
-                        readonly="state != 'draft'"/>
+                        invisible="move_type != 'out_invoice'"/>
                 <field name="customer_po"
                         invisible="move_type != 'out_invoice'"
                         readonly="state != 'draft'"/>

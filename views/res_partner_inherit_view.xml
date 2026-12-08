@@ -19,6 +19,9 @@
                 <xpath expr="//field[@name='parent_id']" position="before">       
                      <field name="code_partner" invisible="not code_partner"/>
                 </xpath>
+                <xpath expr="//field[@name='website']" position="before">
+                    <field name="supplier_number" invisible="parent_id"/>
+                </xpath>
             </field>
         </record>
 
