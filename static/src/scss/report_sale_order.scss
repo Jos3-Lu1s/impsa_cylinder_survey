@@ -345,7 +345,7 @@ $impsa-text: #222222;
         display: table;
         margin: 8px auto 0;
         font-style: normal;
-        font-size: 15px;
+        font-size: 13px;
         line-height: 1.6;
         color: #444444;
     }
@@ -388,9 +388,19 @@ $impsa-text: #222222;
         white-space: nowrap;
     }
 
+    // Paginación en el margen derecho, a la altura de la segunda línea del pie
     .o_impsa_page {
-        text-align: center;
-        font-size: 11px;
-        margin-top: 6px;
+        position: absolute;
+        right: 0;
+        bottom: 3px;
+        font-style: normal;
+        font-size: 13px;
+        line-height: 1.6;
+        color: #444444;
+        white-space: nowrap;
     }
+}
+
+.footer.o_impsa_sale_order {
+    position: relative;
 }

@@ -3,3 +3,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode
+skills-lock.json
+specs/
+.claude/
+.archify/
+.agents/
