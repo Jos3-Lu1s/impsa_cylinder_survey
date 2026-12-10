@@ -1,0 +1,406 @@
+// Cotización IMPSA. wkhtmltopdf (QtWebKit) no soporta variables CSS ni flexbox moderno:
+// el color de la compañía llega inline desde la plantilla y las columnas usan display: table.
+$impsa-accent: #F7941D;
+$impsa-text: #222222;
+
+.o_impsa_sale_order {
+    font-size: 12px;
+    font-style: italic;
+    line-height: 1.5;
+    color: $impsa-text;
+
+    .o_impsa_rule {
+        border-top: 2.5px solid $impsa-accent;
+    }
+
+    .o_impsa_label {
+        padding-right: 6px;
+    }
+
+    .o_impsa_small {
+        font-size: 10px;
+    }
+
+    // Encabezado
+    .o_impsa_header {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+    }
+
+    .o_impsa_header_logo,
+    .o_impsa_header_email,
+    .o_impsa_header_website {
+        display: table-cell;
+        vertical-align: middle;
+        font-style: normal;
+        font-size: 15px;
+        color: $impsa-accent;
+    }
+
+    .o_impsa_header_logo {
+        width: 45%;
+
+        img {
+            max-height: 86px;
+            max-width: 100%;
+        }
+    }
+
+    .o_impsa_header_email {
+        width: 25%;
+        text-align: center;
+    }
+
+    .o_impsa_header_website {
+        width: 30%;
+        text-align: center;
+    }
+
+    // Dos óvalos desfasados verticalmente alrededor del sitio web
+    .o_impsa_website_ovals {
+        position: relative;
+        display: inline-block;
+        padding: 32px 34px;
+    }
+
+    .o_impsa_oval {
+        position: absolute;
+        left: 0;
+        right: 0;
+        border: 1.5px solid $impsa-accent;
+        border-radius: 50%;
+    }
+
+    .o_impsa_oval_top {
+        top: 0;
+        bottom: 22px;
+    }
+
+    .o_impsa_oval_bottom {
+        top: 22px;
+        bottom: 0;
+    }
+
+    .o_impsa_website_text {
+        position: relative;
+        color: #444444;
+        white-space: nowrap;
+    }
+
+    .o_impsa_header_rule {
+        margin: 6px 0 0 40%;
+    }
+
+    // Cliente y datos de la cotización
+    .o_impsa_heading {
+        display: table;
+        width: 100%;
+        margin-bottom: 12px;
+    }
+
+    .o_impsa_customer,
+    .o_impsa_quote_info {
+        display: table-cell;
+        vertical-align: bottom;
+    }
+
+    // Mismo tamaño e interlineado a ambos lados para que los renglones queden alineados.
+    .o_impsa_customer,
+    .o_impsa_quote_rows {
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .o_impsa_customer {
+        width: 60%;
+        text-transform: uppercase;
+    }
+
+    .o_impsa_quote_info {
+        width: 40%;
+        text-align: right;
+    }
+
+    .o_impsa_title {
+        font-size: 22px;
+        line-height: 1.2;
+    }
+
+    .o_impsa_quote_rows {
+        margin-left: auto;
+        text-transform: uppercase;
+
+        td {
+            padding: 0;
+            text-align: left;
+        }
+
+        td + td,
+        td[colspan] {
+            padding-left: 40px;
+            text-align: right;
+        }
+
+        .o_impsa_folio td {
+            font-size: 18px;
+            font-weight: bold;
+            line-height: 1.2;
+            padding-bottom: 8px;
+        }
+    }
+
+    .o_impsa_greeting {
+        text-indent: 12px;
+        margin: 0 0 8px;
+    }
+
+    // Partidas: sin bordes verticales, líneas de color arriba y abajo del encabezado
+    // El reset de Bootstrap deja border-style: solid en las partes de la tabla y QtWebKit lo dibuja.
+    table,
+    thead,
+    tbody,
+    tfoot,
+    tr,
+    th,
+    td {
+        border: 0 none;
+    }
+
+    .o_impsa_lines {
+        width: 100%;
+        border-collapse: collapse;
+
+        th {
+            font-weight: normal;
+            text-align: left;
+            padding: 4px 4px;
+            border-top: 2.5px solid $impsa-accent;
+            border-bottom: 2.5px solid $impsa-accent;
+        }
+
+        td {
+            vertical-align: top;
+            padding: 5px 4px;
+            line-height: 1.4;
+        }
+
+        tbody tr {
+            page-break-inside: avoid;
+        }
+
+        .o_impsa_col_qty {
+            width: 7%;
+        }
+
+        .o_impsa_col_uom {
+            width: 9%;
+        }
+
+        .o_impsa_col_desc {
+            width: 52%;
+            padding-left: 8px;
+        }
+
+        .o_impsa_col_amount {
+            width: 12%;
+            text-align: right;
+        }
+
+        .o_impsa_col_cur {
+            width: 8%;
+            text-align: right;
+        }
+
+        .o_impsa_spaced {
+            letter-spacing: 3px;
+        }
+
+        .o_impsa_section td {
+            font-weight: bold;
+            background-color: #EFEFEF;
+            padding: 5px 8px;
+
+            // Alineado a la derecha igual que los importes de las partidas.
+            &.o_impsa_col_amount,
+            &.o_impsa_col_cur {
+                padding-right: 4px;
+            }
+        }
+
+        .o_impsa_subsection td {
+            font-weight: bold;
+        }
+
+        .o_impsa_section_total {
+            white-space: nowrap;
+        }
+
+        .o_impsa_note td {
+            font-size: 11px;
+            color: #555555;
+            background-color: #F8F8F8;
+            padding: 5px 8px;
+        }
+    }
+
+    // Condiciones y totales
+    .o_impsa_summary {
+        display: table;
+        width: 100%;
+        margin-top: 18px;
+    }
+
+    .o_impsa_conditions {
+        display: table-cell;
+        width: 65%;
+        vertical-align: top;
+        font-size: 11px;
+        line-height: 2;
+    }
+
+    .o_impsa_totals {
+        display: table-cell;
+        width: 35%;
+        vertical-align: top;
+        font-size: 11px;
+
+        table {
+            margin-left: auto;
+        }
+
+        td {
+            padding: 1px 0 1px 18px;
+            text-align: right;
+        }
+
+        .o_impsa_totals_gap td {
+            padding-top: 14px;
+        }
+    }
+
+    // Bancos
+    .o_impsa_banks {
+        margin-top: 24px;
+        font-size: 11px;
+
+        p {
+            margin-bottom: 10px;
+        }
+    }
+
+    .o_impsa_bank {
+        display: inline-block;
+        vertical-align: top;
+        margin-right: 28px;
+        line-height: 1.3;
+    }
+
+    // Firma
+    .o_impsa_summary,
+    .o_impsa_banks,
+    .o_impsa_signature {
+        page-break-inside: avoid;
+    }
+
+    .o_impsa_signature {
+        margin-top: 28px;
+        font-size: 11px;
+        line-height: 1.8;
+
+        p {
+            margin: 0 0 24px;
+        }
+    }
+
+    .o_impsa_signature_row {
+        display: table;
+        width: 100%;
+    }
+
+    .o_impsa_signature_seller,
+    .o_impsa_signature_customer {
+        display: table-cell;
+        width: 50%;
+        vertical-align: top;
+    }
+
+    .o_impsa_signature_customer {
+        text-align: right;
+
+        p {
+            margin-bottom: 6px;
+        }
+
+        img {
+            display: block;
+            max-height: 2.5cm;
+            max-width: 7cm;
+            margin: 0 0 4px auto;
+        }
+    }
+
+    // Pie: bloque centrado con teléfonos y redes a la izquierda, dirección a la derecha
+    .o_impsa_footer {
+        display: table;
+        margin: 8px auto 0;
+        font-style: normal;
+        font-size: 13px;
+        line-height: 1.6;
+        color: #444444;
+    }
+
+    .o_impsa_footer_contact,
+    .o_impsa_footer_arrow,
+    .o_impsa_footer_address {
+        display: table-cell;
+        vertical-align: top;
+    }
+
+    .o_impsa_footer_contact {
+        padding-right: 22px;
+        color: $impsa-accent;
+    }
+
+    .o_impsa_footer_text {
+        white-space: nowrap;
+
+        p {
+            margin: 0;
+        }
+    }
+
+    .o_impsa_footer_social {
+        margin-top: 6px;
+
+        svg {
+            margin-right: 8px;
+        }
+    }
+
+    .o_impsa_footer_arrow {
+        vertical-align: middle;
+        padding-right: 12px;
+    }
+
+    .o_impsa_footer_address {
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    // Paginación en el margen derecho, a la altura de la segunda línea del pie
+    .o_impsa_page {
+        position: absolute;
+        right: 0;
+        bottom: 3px;
+        font-style: normal;
+        font-size: 13px;
+        line-height: 1.6;
+        color: #444444;
+        white-space: nowrap;
+    }
+}
+
+.footer.o_impsa_sale_order {
+    position: relative;
+}

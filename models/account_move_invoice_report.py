@@ -1,7 +1,7 @@
 """Valores para el PDF de factura CFDI personalizado.
 
 TODO el mapeo "campo del diseño -> dato de Odoo" vive en `_impsa_report_values()`.
-La plantilla QWeb (reports/report_invoice_cfdi.xml) solo pinta lo que este método
+La plantilla QWeb (report/report_invoice_cfdi.xml) solo pinta lo que este método
 devuelve, así que para cambiar de dónde sale un dato solo se toca este archivo.
 """
 

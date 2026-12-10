@@ -1,0 +1,4 @@
+/* Los controles de las líneas bajan de fila en pantallas angostas */
+.o_sale_order .o_field_widget[name="order_line"] .o_x2m_control_panel .o_cp_buttons {
+    flex-wrap: wrap;
+}

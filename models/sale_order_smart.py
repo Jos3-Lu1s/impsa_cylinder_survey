@@ -1,7 +1,6 @@
 from odoo import models, fields, api, _
 from datetime import date
-from odoo.exceptions import ValidationError
-import base64
+from odoo.exceptions import UserError, ValidationError
 
 
 class SaleOrderSmart(models.Model):
@@ -42,6 +41,11 @@ class SaleOrderSmart(models.Model):
 
     apu_survey_count = fields.Integer(
         string="APU", compute="_compute_apu_survey_count", compute_sudo=True
+    )
+
+    report_unsupported_warning = fields.Text(
+        string="Aviso del reporte de cotización",
+        compute="_compute_report_unsupported_warning",
     )
 
     partner_contact_ids = fields.Many2many(
@@ -98,11 +102,6 @@ class SaleOrderSmart(models.Model):
             "res_id": self.survey_id.id,
         }
 
-    def action_print_proforma_custom(self):
-        return self.env.ref(
-            "impsa_cylinder_survey.action_report_proforma_custom"
-        ).report_action(self)
-
     @api.depends("commitment_date")
     def _compute_delivery_days(self):
         for record in self:
@@ -143,6 +142,81 @@ class SaleOrderSmart(models.Model):
         self.ensure_one()
         return self.name
 
+    def _get_report_gross_amount(self):
+        # Importe antes de descuentos de las partidas cotizadas.
+        self.ensure_one()
+        lines = self.order_line.filtered(lambda l: not l.display_type and not l.is_downpayment)
+        return sum(line.product_uom_qty * line.price_unit for line in lines)
+
+    def _get_report_lines(self):
+        # Mismas líneas que el reporte nativo, sin anticipos.
+        self.ensure_one()
+        return self._get_order_lines_to_report().filtered(lambda l: not l.is_downpayment)
+
+    @api.depends(
+        "order_line.discount",
+        "order_line.product_id",
+        "order_line.product_uom_id",
+        "order_line.combo_item_id",
+        "order_line.is_downpayment",
+        "tax_totals",
+    )
+    def _compute_report_unsupported_warning(self):
+        for order in self:
+            features = order._get_report_unsupported_features()
+            order.report_unsupported_warning = _(
+                "El PDF de la cotización no muestra correctamente: %(features)s. "
+                "Contacte a los implementadores para agregar esta función.",
+                features=", ".join(features),
+            ) if features else False
+
+    def _get_report_unsupported_features(self):
+        # Casos que el PDF IMPSA todavía no imprime como el reporte nativo.
+        self.ensure_one()
+        lines = self.order_line.filtered(lambda l: not l.display_type)
+        tax_totals = self.tax_totals or {}
+        tax_group_count = sum(len(subtotal["tax_groups"]) for subtotal in tax_totals.get("subtotals", []))
+        checks = [
+            (_("descuentos"), any(lines.mapped("discount"))),
+            (
+                _("varios impuestos o redondeo"),
+                tax_group_count > 1 or "cash_rounding_base_amount_currency" in tax_totals,
+            ),
+            (
+                _("anticipos facturados"),
+                any(l.is_downpayment and not l.display_type for l in self._get_order_lines_to_report()),
+            ),
+            (
+                _("productos combo"),
+                any(l.product_type == "combo" or l.combo_item_id for l in lines),
+            ),
+            (
+                _("unidades de medida distintas a la del producto"),
+                any(l.product_id and l.product_uom_id != l.product_id.uom_id for l in lines),
+            ),
+        ]
+        return [label for label, found in checks if found]
+
+    def _get_report_validity_days(self):
+        self.ensure_one()
+        if not self.validity_date:
+            return False
+        # date_order está en UTC; validity_date se calcula con la fecha local.
+        order_date = fields.Date.context_today(self, self.date_order)
+        return (self.validity_date - order_date).days
+
+    def _get_report_currency_label(self):
+        self.ensure_one()
+        return "M.N." if self.currency_id.name == "MXN" else self.currency_id.name
+
+    @api.model
+    def _clear_quotation_report_name_translations(self):
+        # El nombre del PDF es solo el folio: sin traducciones es igual en todos los idiomas.
+        report = self.env.ref("sale.action_report_saleorder")
+        langs = [code for code, _name in self.env["res.lang"].get_installed() if code != "en_US"]
+        if langs:
+            report.update_field_translations("print_report_name", dict.fromkeys(langs, False))
+
     def action_view_crm_lead(self):
         self.ensure_one()
         return {
@@ -152,39 +226,6 @@ class SaleOrderSmart(models.Model):
             "view_mode": "form",
             "res_id": self.opportunity_id.id,
         }
-
-    def action_quotation_send(self):
-        self.ensure_one()
-
-        # ── Generar PDF pasando el xml_id como string ─────────────────
-        report = self.env["ir.actions.report"]
-        pdf_content, _ = report.sudo()._render_qweb_pdf(
-            "impsa_cylinder_survey.action_report_proforma_custom", res_ids=[self.id]
-        )
-
-        # ── Crear adjunto ─────────────────────────────────────────────
-        attachment = (
-            self.env["ir.attachment"]
-            .sudo()
-            .create(
-                {
-                    "name": f"{self.name}.pdf",
-                    "type": "binary",
-                    "datas": base64.b64encode(pdf_content),
-                    "res_model": "sale.order",
-                    "res_id": self.id,
-                    "mimetype": "application/pdf",
-                }
-            )
-        )
-
-        # ── Llamar al wizard nativo con el adjunto reemplazado ────────
-        result = super().action_quotation_send()
-
-        if isinstance(result, dict) and result.get("context"):
-            result["context"]["default_attachment_ids"] = [attachment.id]
-
-        return result
 
     @api.depends("partner_id")
     def _compute_partner_contact_ids(self):
@@ -226,10 +267,10 @@ class SaleOrderSmart(models.Model):
         for order in self:
             lead = order.opportunity_id
 
-            if not lead and order.apu_id:
-                lead = order.apu_id.lead_id or (
-                    order.apu_id.survey_id and order.apu_id.survey_id.lead_id
-                )
+            # apu_id está restringido al grupo APU; se lee con sudo
+            apu = order.sudo().apu_id
+            if not lead and apu:
+                lead = apu.lead_id or (apu.survey_id and apu.survey_id.lead_id)
 
             # ✅ lead._sync_stage_from_type, NO self.env['crm.lead']
             if lead and lead._name == "crm.lead":
@@ -238,9 +279,39 @@ class SaleOrderSmart(models.Model):
 
         return result
 
-    # ✅ action_confirm ya no necesita lógica extra
     def action_confirm(self):
+        # Las líneas temporales se convierten en productos antes de confirmar
+        if not self.env.context.get('impsa_temp_converted'):
+            with_temp = self.filtered(lambda o: o.order_line.filtered('is_temp_product'))
+            if with_temp:
+                if len(self) > 1:
+                    raise UserError(_(
+                        "Estas órdenes tienen productos temporales y deben confirmarse una por una: %s",
+                        ", ".join(with_temp.mapped('name')),
+                    ))
+                return self.env['impsa.sale.temp.product.wizard']._action_open_for_order(self)
         return super().action_confirm()
+
+    def _validate_order(self):
+        # Desde el portal no hay asistente: la orden queda firmada sin confirmar
+        with_temp = self.filtered(lambda o: o.order_line.filtered('is_temp_product'))
+        for order in with_temp:
+            responsible = order.user_id or order.create_uid
+            order.activity_schedule(
+                'mail.mail_activity_data_todo',
+                user_id=responsible.id,
+                summary=_("Confirmar venta con productos temporales"),
+                note=_(
+                    "El cliente firmó la cotización. Confirma la venta para "
+                    "convertir los productos temporales en productos reales."
+                ),
+            )
+            order.message_post(body=_(
+                "La cotización se firmó, pero no se confirmó porque tiene productos "
+                "temporales. Un vendedor debe confirmarla desde el backend."
+            ))
+        if self - with_temp:
+            return super(SaleOrderSmart, self - with_temp)._validate_order()
 
     # ══ NUEVO: BLOQUEO DE FACTURA (Material de línea) ═══════════════
 

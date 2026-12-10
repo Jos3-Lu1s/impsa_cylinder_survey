@@ -278,6 +278,22 @@ class PurchaseCylinder(models.Model):
 #            return True
 #        return super()._approval_allowed()
 
+    def button_confirm(self):
+        """Bloquea la confirmación si algún producto no tiene código interno."""
+        for order in self:
+            # Secciones, notas y anticipos no tienen producto
+            products_without_code = order.order_line.filtered(
+                lambda l: l.product_id and not l.product_id.default_code
+            )
+            if products_without_code:
+                product_names = ", ".join(
+                    products_without_code.mapped('product_id.display_name')
+                )
+                raise ValidationError(_(
+                    "No puedes confirmar la Orden de Compra porque los siguientes productos no tienen código interno (default_code):\n%s"
+                ) % product_names)
+        return super().button_confirm()
+
     def action_rfq_send(self):
         """Envío nativo bloqueado si no hay productos."""
         for order in self:

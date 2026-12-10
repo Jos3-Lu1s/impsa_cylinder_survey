@@ -135,11 +135,12 @@ class CrmDecision(models.Model):
                     'Solo puedes crear oportunidades en la etapa "Oportunidad". '
                     'No es posible crear directamente en la etapa "%s".'
                 ) % etapa.name)
-                
-        if 'name' in fields and not defaults.get('name'):
-            defaults['name'] = ' '
-            
+
         return defaults
+
+    def _compute_name(self):
+        # Sin nombre automático: el usuario debe capturarlo.
+        pass
 
     def action_set_won_rainbowman(self):
         res = self.with_context(set_won_official=True).sudo()

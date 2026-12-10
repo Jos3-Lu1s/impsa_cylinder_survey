@@ -28,7 +28,7 @@
                 </xpath>
 
                 <xpath expr="//button[@name='sale.action_report_saleorder']" position="replace">
-                    <button name="action_print_proforma_custom" type="object" string="Imprimir" class="btn-primary"/>
+                    <button name="sale.action_report_saleorder" type="action" string="Imprimir" class="btn-primary"/>
                 </xpath>
                 <xpath expr="//field[@name='pricelist_id']" position="attributes">
                     <attribute name="invisible">1</attribute>
@@ -38,6 +38,27 @@
                 </xpath>
                 <xpath expr="//field[@name='order_line']//field[@name='product_template_id']" position="attributes">
                     <attribute name="domain">product_template_domain</attribute>
+                </xpath>
+
+                <!-- Líneas de producto temporal -->
+                <xpath expr="//field[@name='order_line']/list/control/create[@name='add_product_control']" position="after">
+                    <create name="add_temp_product_control" string="Agregar producto temporal" context="{'impsa_temp_line': True}"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/list/field[@name='product_template_id']" position="before">
+                    <field name="is_temp_product" column_invisible="1"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban/control/create[@name='add_product_control']" position="after">
+                    <create name="add_temp_product_control" string="Agregar producto temporal" context="{'impsa_temp_line': True}"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban/field[@name='display_type']" position="after">
+                    <field name="is_temp_product"/>
+                    <field name="name"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban//main//field[@name='product_id']" position="attributes">
+                    <attribute name="invisible">is_temp_product</attribute>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/kanban//main//field[@name='product_id']" position="after">
+                    <span t-if="record.is_temp_product.raw_value" class="fw-bold" t-out="(record.name.value || '').split('\n')[0]"/>
                 </xpath>
 
 
@@ -71,10 +92,18 @@
                 <!-- ══ NUEVO: AVISO ENTREGA PENDIENTE DE VALIDAR ════════ -->
                 <xpath expr="//header" position="after">
                     <field name="entrega_pendiente" invisible="1"/>
-                    <div class="alert alert-warning text-center mb-0" role="alert" invisible="not entrega_pendiente">
-                        <i class="fa fa-exclamation-triangle me-2" title="Advertencia"/>
-                        <strong>En espera de validar la entrega.</strong>
-                        La orden está confirmada, pero la entrega aún no ha sido validada en Inventario.
+                    <div class="alert alert-warning d-flex align-items-center justify-content-md-center gap-2"
+                         role="alert"
+                         invisible="not entrega_pendiente">
+                        <i class="fa fa-exclamation-triangle flex-shrink-0" title="Advertencia"/>
+                        <span>
+                            <strong>En espera de validar la entrega.</strong>
+                            La orden está confirmada, pero la entrega aún no ha sido validada en Inventario.
+                        </span>
+                    </div>
+                    <!-- Funciones que el PDF de cotización todavía no soporta -->
+                    <div class="alert alert-warning" role="alert" invisible="not report_unsupported_warning">
+                        <field name="report_unsupported_warning" class="fw-bold"/>
                     </div>
                 </xpath>
 
@@ -110,8 +139,10 @@
 
 
 
-        <record id="sale.email_template_edi_sale" model="mail.template">
-            <field name="report_template_ids" eval="[(6, 0, [ref('impsa_cylinder_survey.action_report_proforma_custom')])]"/>
-        </record>
+        <!-- La plantilla es noupdate en sale: un <record> solo se aplicaría al instalar. -->
+        <function model="mail.template" name="write">
+            <value eval="[ref('sale.email_template_edi_sale')]"/>
+            <value eval="{'report_template_ids': [Command.set([ref('sale.action_report_saleorder')])]}"/>
+        </function>
     </data>
 </odoo>
