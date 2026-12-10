@@ -102,6 +102,12 @@ class SaleTempProductWizardLine(models.TransientModel):
         string="Acción",
     )
 
+    @api.onchange('categ_id')
+    def _onchange_categ_id_unspsc_code(self):
+        code = self.categ_id._get_unspsc_code() if self.categ_id else False
+        if code:
+            self.unspsc_code_id = code
+
     @api.model
     def _prepare_from_sale_line(self, line):
         parsed = line._parse_temp_product_name()

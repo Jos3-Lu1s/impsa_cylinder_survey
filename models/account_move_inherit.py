@@ -4,7 +4,7 @@ from odoo.exceptions import ValidationError
 class AccountMoveInherit(models.Model):
     _inherit = 'account.move'
 
-    supplier_number = fields.Char(string="Número de proveedor", copy=False, tracking=True, help="Número de proveedor asignado por el cliente.",)
+    supplier_number = fields.Char(string="Número de proveedor", compute='_compute_supplier_number', store=True, readonly=True, copy=False, tracking=True, help="Se toma del Número de proveedor del cliente. Para cambiarlo, edite el contacto.",)
     customer_po = fields.Char(string="Orden de compra", copy=False, tracking=True, help="Número de la orden de compra del cliente.",)
     survey_id = fields.Many2one('impsa.cylinder.survey', string="Orden de Trabajo", domain=[('state', '=', 'confirmed')], ondelete='set null', index=True, copy=False, tracking=True,)
     cylinder_survey_count = fields.Integer(string="Orden de Trabajo", compute='_compute_cylinder_survey_count', compute_sudo=True,)
@@ -21,6 +21,30 @@ class AccountMoveInherit(models.Model):
             country = move.partner_id.country_id
             move.x_is_foreign_customer = bool(country and country.code != 'MX')
 
+    @api.depends('partner_id.commercial_partner_id.supplier_number', 'state', 'move_type')
+    def _compute_supplier_number(self):
+        for move in self:
+            if move.state == 'draft' and move.move_type == 'out_invoice':
+                move.supplier_number = move.partner_id.commercial_partner_id.supplier_number
+            else:
+                move.supplier_number = move.supplier_number
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id_supplier_number(self):
+        partner = self.partner_id.commercial_partner_id
+        if self.move_type == 'out_invoice' and partner and not partner.supplier_number:
+            return {
+                'warning': {
+                    'title': "Falta el Número de proveedor",
+                    'message': (
+                        "El cliente %s no tiene Número de proveedor en su contacto.\n\n"
+                        "Puede seguir capturando la factura, pero no se podrá confirmar "
+                        "hasta que se capture en la ficha del contacto."
+                    ) % partner.display_name,
+                }
+            }
+
+
     def _post(self, soft=True):
         for move in self.filtered(lambda m: m.move_type == 'out_invoice' and m.x_is_foreign_customer):
             missing = []
@@ -33,14 +57,14 @@ class AccountMoveInherit(models.Model):
                     "El cliente es extranjero. Falta capturar en la pestaña Otra información: %s." % ", ".join(missing)
                 )
         for move in self.filtered(lambda m: m.move_type == 'out_invoice'):
-            missing = []
+            errors = []
             if not move.supplier_number:
-                missing.append("Número de proveedor")
+                errors.append("El cliente %s no tiene Número de proveedor. " "Captúrelo en la ficha del contacto." % move.partner_id.commercial_partner_id.display_name)
             if not move.customer_po:
-                missing.append("Orden de compra")
-            if missing:
+                errors.append("Falta capturar la Orden de compra")
+            if errors:
                 raise ValidationError(
-                    "No se puede confirmar la factura. Falta capturar: %s." % ", ".join(missing)
+                    "No se puede confirmar la factura. \n\n" + "\n".join(errors)
                 )
         return super()._post(soft=soft)
 

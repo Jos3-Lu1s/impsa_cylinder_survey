@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="product_category_form_view_inherit_unspsc" model="ir.ui.view">
+        <field name="name">product.category.form.inherit.unspsc</field>
+        <field name="model">product.category</field>
+        <field name="inherit_id" ref="product.product_category_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='parent_id']" position="after">
+                <field name="unspsc_code_id" options="{'no_create': True}"/>
+                <button name="action_apply_unspsc_code" type="object" colspan="2"
+                        string="Aplicar clave SAT a los productos de esta categoría"
+                        class="btn-secondary" icon="fa-refresh"
+                        invisible="not unspsc_code_id"
+                        confirm="Se pondrá esta clave SAT a todos los productos de la categoría y sus subcategorías. ¿Continuar?"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

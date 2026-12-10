@@ -16,7 +16,7 @@ class TestSaleTempProduct(AccountTestInvoicingCommon):
         super().setUpClass()
         # El usuario base de AccountTestInvoicingCommon no trae permisos de ventas
         cls.env.user.group_ids += cls.env.ref('sales_team.group_sale_manager')
-        cls.placeholder =cls.env.ref('impsa_cylinder_survey.product_temp_placeholder')
+        cls.placeholder = cls.env.ref('impsa_cylinder_survey.product_temp_placeholder')
         cls.placeholder_variant = cls.placeholder.product_variant_id
         # Vendedor sin administrador de productos ni grupo APU; fabricación
         # es necesaria para que sale_mrp lea listas de materiales al confirmar

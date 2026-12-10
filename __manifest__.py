@@ -74,12 +74,14 @@ Integración con procesos:
         "views/res_partner_bank_views.xml",
         "views/account_move_inherit_view.xml",
         "views/stock_landed_cost_inherit_views.xml",
+        "views/product_category_inherit_views.xml",
         "wizard/sale_temp_product_wizard_views.xml",
     ],
     "assets": {
         "web.assets_backend": [
             "impsa_cylinder_survey/static/src/css/crm_hide_send.css",
             "impsa_cylinder_survey/static/src/js/date_after_field.js",
+            "impsa_cylinder_survey/static/src/js/cut_label_print.js",
             "impsa_cylinder_survey/static/src/js/sale_temp_product_field.js",
             "impsa_cylinder_survey/static/src/css/sale_order_line_controls.css",
         ],
