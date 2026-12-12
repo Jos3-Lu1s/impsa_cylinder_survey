@@ -48,6 +48,12 @@
                             type="object"
                             class="oe_highlight"
                             invisible="state != 'draft'" />
+                    <button name="action_open_duplicate_wizard"
+                            string="Duplicar APU"
+                            type="object"
+                            class="btn-secondary"
+                            invisible="state == 'cancel'"
+                            groups="impsa_cylinder_survey.group_apu_user" />
                     <button name="action_cancel"
                             string="Cancelar"
                             type="object"

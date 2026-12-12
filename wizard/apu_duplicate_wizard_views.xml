@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_apu_duplicate_wizard_form" model="ir.ui.view">
+        <field name="name">impsa.apu.duplicate.wizard.form</field>
+        <field name="model">impsa.apu.duplicate.wizard</field>
+        <field name="arch" type="xml">
+            <form string="APU">
+                <field name="mode" invisible="1"/>
+                <field name="available_lead_ids" invisible="1"/>
+                <field name="lead_has_partner" invisible="1"/>
+
+                <group invisible="mode != 'from_crm'">
+                    <field name="crm_action" widget="radio"/>
+                </group>
+
+                <group>
+                    <field name="source_apu_id"
+                           invisible="mode == 'from_crm' and crm_action == 'new'"
+                           readonly="mode == 'from_apu'"
+                           required="mode == 'from_apu' or crm_action == 'duplicate'"
+                           force_save="1"
+                           options="{'no_create': True, 'no_open': True}"/>
+
+                    <field name="lead_id"
+                           readonly="mode == 'from_crm'"
+                           required="1"
+                           force_save="1"
+                           options="{'no_create': True, 'no_open': True}"/>
+
+                    <field name="partner_id"
+                           readonly="not lead_id or lead_has_partner"
+                           force_save="1"
+                           options="{'no_create': True, 'no_open': True}"/>
+
+                    <field name="apu_product_id"
+                           invisible="mode == 'from_crm' and crm_action == 'new'"
+                           required="mode == 'from_apu' or crm_action == 'duplicate'"
+                           options="{'no_create': True, 'no_open': True}"/>
+
+                    <field name="cylinder_qty"
+                           invisible="mode == 'from_crm' and crm_action == 'new'"
+                           required="mode == 'from_apu' or crm_action == 'duplicate'"/>
+                </group>
+
+                <footer>
+                    <button name="action_confirm"
+                            type="object"
+                            string="Continuar"
+                            class="btn-primary"
+                            invisible="mode != 'from_crm' or crm_action != 'new'"/>
+                    <button name="action_confirm"
+                            type="object"
+                            string="Duplicar APU"
+                            class="btn-primary"
+                            invisible="mode == 'from_crm' and crm_action == 'new'"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

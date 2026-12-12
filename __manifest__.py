@@ -76,6 +76,7 @@ Integración con procesos:
         "views/stock_landed_cost_inherit_views.xml",
         "views/product_category_inherit_views.xml",
         "wizard/sale_temp_product_wizard_views.xml",
+        "wizard/apu_duplicate_wizard_views.xml",
     ],
     "assets": {
         "web.assets_backend": [

@@ -419,3 +419,72 @@ class ApuSurvey(models.Model):
     def _onchange_is_financed(self):
         if not self.is_financed:
             self.porcentaje_gran_subtotal = 0.0
+
+
+    # 
+    def _duplicate_for_lead(self, lead, apu_product, cylinder_qty=1):
+        """Crea una nueva APU en borrador copiando las líneas y márgenes de la actual,
+        vinculada a la oportunidad indicada y sin arrastrar levantamiento ni cotizaciones."""
+        self.ensure_one()
+
+        if not lead.partner_id:
+            raise ValidationError(_("La oportunidad seleccionada debe tener un cliente asignado."))
+        if cylinder_qty <= 0:
+            raise ValidationError(_("La cantidad de cilindros debe ser mayor a 0."))
+
+        #. Copiar lineas del cotizador de materiales (sin operational_line_id del levantamiento viejo)
+        line_commands = [
+            Command.create({
+                'action_id': line.action_id.id,
+                'obs': line.obs,
+                'product_id': line.product_id.id,
+                'cantidad_lm': line.cantidad_lm,
+                'unidad_lm': line.unidad_lm.id,
+                'precio_unitario_lm': line.precio_unitario_lm,
+                'mo_hrs_lm': line.mo_hrs_lm,
+                'empleado_mo_lm': line.empleado_mo_lm.id,
+            })
+            for line in self.lm_ids
+        ]
+
+        # 2. Preparar valores de la nueva APU limpia
+        apu_vals = {
+            'partner_id': lead.partner_id.id,
+            'lead_id': lead.id,
+            'apu_product_id': apu_product.id if apu_product else False,
+            'survey_id': False,
+            'group_id': False,
+            'state': 'draft',
+            'currency_id': self.currency_id.id,
+            'tipo_costo_mo': self.tipo_costo_mo,
+            'costo_fijo_lm': self.costo_fijo_lm,
+            'porcentaje_cindirectos_material': self.porcentaje_cindirectos_material.id,
+            'porcentaje_utaimp_material': self.porcentaje_utaimp_material.id,
+            'porcentaje_cindirectos_mo': self.porcentaje_cindirectos_mo.id,
+            'porcentaje_utaimp_mo': self.porcentaje_utaimp_mo.id,
+            'is_financed': self.is_financed,
+            'porcentaje_gran_subtotal': self.porcentaje_gran_subtotal,
+            'lm_ids': line_commands,
+        }
+
+        new_apu = self.with_context(skip_survey_sync=True).create(apu_vals)
+        # Se escribe después de crear porque cylinder_qty_by_group es related a group_id.quantity
+        new_apu.write({'cylinder_qty_by_group': cylinder_qty})
+        return new_apu
+
+    def action_open_duplicate_wizard(self):
+        """ Abre la ventana para duplicar esta APU desde Ventas -> órdenes -> APU. """
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Duplicar APU'),
+            'res_model': 'impsa.apu.duplicate.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_mode': 'from_apu',
+                'default_source_apu_id': self.id,
+                'default_apu_product_id': self.apu_product_id.id,
+                'default_cylinder_qty': self.cylinder_qty_by_group or 1,
+            },
+        }
