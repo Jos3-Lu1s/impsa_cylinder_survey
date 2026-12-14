@@ -7,7 +7,7 @@ class AccountMoveInherit(models.Model):
     supplier_number = fields.Char(string="Número de proveedor", compute='_compute_supplier_number', store=True, readonly=True, copy=False, tracking=True, help="Se toma del Número de proveedor del cliente. Para cambiarlo, edite el contacto.",)
     customer_po = fields.Char(string="Orden de compra", copy=False, tracking=True, help="Número de la orden de compra del cliente.",)
     survey_id = fields.Many2one('impsa.cylinder.survey', string="Orden de Trabajo", domain=[('state', '=', 'confirmed')], ondelete='set null', index=True, copy=False, tracking=True,)
-    cylinder_survey_count = fields.Integer(string="Orden de Trabajo", compute='_compute_cylinder_survey_count', compute_sudo=True,)
+    cylinder_survey_count = fields.Integer(string="Cantidad de Órdenes de Trabajo", compute='_compute_cylinder_survey_count', compute_sudo=True,)
 
     x_is_foreign_customer = fields.Boolean(
         string="Cliente extranjero",
