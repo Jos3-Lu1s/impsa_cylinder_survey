@@ -29,3 +29,4 @@ from . import account_move_inherit
 from . import stock_landed_cost_inherit
 from . import product_category_inherit
 from . import account_move_invoice_branding
+from . import mrp_unbuild_control

@@ -93,6 +93,14 @@ class ApuSurvey(models.Model):
         string="Cotización",
     )
 
+    bom_id = fields.Many2one(
+        'mrp.bom',
+        string="Lista de Materiales",
+        ondelete='set null',
+        copy=False,
+        index=True,
+    )
+
     cylinder_survey_count = fields.Integer(
         string="Levantamientos",
         compute="_compute_cylinder_survey_count"
@@ -233,16 +241,76 @@ class ApuSurvey(models.Model):
             pass
         return defaults
 
+    def _is_manufacturing_or_repair(self):
+        """Indica si el APU pertenece a una oportunidad de Fabricación o Reparación."""
+        self.ensure_one()
+        lead = self.lead_id or (self.survey_id and self.survey_id.lead_id)
+        return bool(lead and lead.selection_type in ('manufacturing', 'repair'))
+
+    def _ensure_bom(self):
+        """Crea la Lista de Materiales (mrp.bom) si el APU es de Fabricación/Reparación,
+        tiene producto y aún no tiene LdM."""
+        for apu in self:
+            if not apu._is_manufacturing_or_repair() or not apu.apu_product_id or apu.bom_id:
+                continue
+            qty = float(apu.cylinder_qty_by_group) if apu.cylinder_qty_by_group and apu.cylinder_qty_by_group > 0 else 1.0
+            bom = self.env['mrp.bom'].sudo().create({
+                'product_tmpl_id': apu.apu_product_id.id,
+                'code': apu.name,
+                'product_qty': qty,
+                'product_uom_id': apu.apu_product_id.uom_id.id,
+                'type': 'normal',
+            })
+            apu.with_context(skip_bom_sync=True).write({'bom_id': bom.id})
+
+    def _sync_bom(self):
+        """Sincroniza la cabecera del APU con su Lista de Materiales (APU -> LdM)."""
+        for apu in self:
+            if not apu._is_manufacturing_or_repair() or not apu.apu_product_id:
+                continue
+            qty = float(apu.cylinder_qty_by_group) if apu.cylinder_qty_by_group and apu.cylinder_qty_by_group > 0 else 1.0
+            if not apu.bom_id:
+                apu._ensure_bom()
+                lines_to_sync = apu.lm_ids.filtered(lambda l: l.product_id and not l.bom_line_id)
+                if lines_to_sync:
+                    lines_to_sync._sync_bom_line()
+            else:
+                bom_vals = {}
+                if apu.bom_id.product_tmpl_id.id != apu.apu_product_id.id:
+                    bom_vals['product_tmpl_id'] = apu.apu_product_id.id
+                    bom_vals['product_uom_id'] = apu.apu_product_id.uom_id.id
+                    if apu.bom_id.product_id:
+                        bom_vals['product_id'] = False
+                if apu.bom_id.code != apu.name:
+                    bom_vals['code'] = apu.name
+                if apu.bom_id.product_qty != qty:
+                    bom_vals['product_qty'] = qty
+                if bom_vals:
+                    apu.bom_id.sudo().write(bom_vals)
+
     @api.model_create_multi
     def create(self, vals_list):
+        manual_qtys = []
         for vals in vals_list:
             if vals.get("name", "Nuevo") == "Nuevo":
                 vals["name"] = (
                     self.env["ir.sequence"].next_by_code("impsa.apu.survey")
                     or "Nuevo"
                 )
+            manual_qtys.append(
+                vals.get("cylinder_qty_by_group") if not vals.get("group_id") else None
+            )
 
-        return super().create(vals_list)
+        records = super().create(vals_list)
+        for rec, manual_qty in zip(records, manual_qtys):
+            if manual_qty and not rec.group_id and rec.cylinder_qty_by_group != manual_qty:
+                rec.with_context(skip_bom_sync=True).write({
+                    'cylinder_qty_by_group': manual_qty,
+                })
+
+        if not self.env.context.get('skip_bom_sync'):
+            records._sync_bom()
+        return records
 
     def action_to_confirmed(self):
         for record in self:
@@ -372,7 +440,12 @@ class ApuSurvey(models.Model):
         
     def write(self, vals):
         result = super().write(vals)
-    
+
+        if not self.env.context.get('skip_bom_sync') and any(
+            k in vals for k in ('apu_product_id', 'cylinder_qty_by_group', 'name', 'group_id')
+        ):
+            self._sync_bom()
+
         if 'state' not in vals:
             return result
     
@@ -419,3 +492,25 @@ class ApuSurvey(models.Model):
     def _onchange_is_financed(self):
         if not self.is_financed:
             self.porcentaje_gran_subtotal = 0.0
+
+
+class MrpBomApuInherit(models.Model):
+    _inherit = 'mrp.bom'
+
+    apu_ids = fields.One2many(
+        'impsa.apu.survey',
+        'bom_id',
+        string='APUs Vinculados',
+    )
+
+    is_apu_locked = fields.Boolean(
+        string='Controlado por APU',
+        compute='_compute_is_apu_locked',
+    )
+
+    @api.depends('apu_ids', 'apu_ids.lead_id.selection_type', 'apu_ids.survey_id.lead_id.selection_type')
+    def _compute_is_apu_locked(self):
+        for bom in self:
+            bom.is_apu_locked = any(
+                apu._is_manufacturing_or_repair() for apu in bom.sudo().apu_ids
+            )

@@ -246,6 +246,7 @@
                                       delete="1">
                                     <field name="action_id" />
                                     <field name="obs" optional="show" />
+                                    <field name="id" string="ID" readonly="1" optional="show" />
                                     <field name="product_id" />
                                     <field name="cantidad_lm" />
                                     <field name="unidad_lm" />
@@ -430,5 +431,34 @@
               <field name="res_model">impsa.apu.survey.passw</field>
               <field name="view_mode">form</field>
               <field name="target">new</field> 
+       </record>
+
+       <record id="mrp_bom_form_view_impsa_apu_lock" model="ir.ui.view">
+              <field name="name">mrp.bom.form.impsa.apu.lock</field>
+              <field name="model">mrp.bom</field>
+              <field name="inherit_id" ref="mrp.mrp_bom_form_view"/>
+              <field name="arch" type="xml">
+                     <xpath expr="//sheet" position="inside">
+                            <field name="is_apu_locked" invisible="1"/>
+                     </xpath>
+                     <xpath expr="//field[@name='product_tmpl_id']" position="attributes">
+                            <attribute name="readonly" add="is_apu_locked" separator=" or "/>
+                     </xpath>
+                     <xpath expr="//field[@name='code']" position="attributes">
+                            <attribute name="readonly" add="is_apu_locked" separator=" or "/>
+                     </xpath>
+                     <xpath expr="//field[@name='product_qty']" position="attributes">
+                            <attribute name="readonly" add="is_apu_locked" separator=" or "/>
+                     </xpath>
+                     <xpath expr="//field[@name='product_uom_id']" position="attributes">
+                            <attribute name="readonly" add="is_apu_locked" separator=" or "/>
+                     </xpath>
+                     <xpath expr="//field[@name='type']" position="attributes">
+                            <attribute name="readonly" add="is_apu_locked" separator=" or "/>
+                     </xpath>
+                     <xpath expr="//field[@name='bom_line_ids']" position="attributes">
+                            <attribute name="readonly" add="is_apu_locked" separator=" or "/>
+                     </xpath>
+              </field>
        </record>
 </odoo>
