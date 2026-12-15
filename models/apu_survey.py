@@ -494,6 +494,7 @@ class ApuSurvey(models.Model):
             self.porcentaje_gran_subtotal = 0.0
 
 
+<<<<<<<<< Temporary merge branch 1
 class MrpBomApuInherit(models.Model):
     _inherit = 'mrp.bom'
 
@@ -514,8 +515,7 @@ class MrpBomApuInherit(models.Model):
             bom.is_apu_locked = any(
                 apu._is_manufacturing_or_repair() for apu in bom.sudo().apu_ids
             )
-
-
+=========
     # 
     def _duplicate_for_lead(self, lead, apu_product, cylinder_qty=1):
         """Crea una nueva APU en borrador copiando las líneas y márgenes de la actual,
@@ -585,3 +585,25 @@ class MrpBomApuInherit(models.Model):
                 'default_cylinder_qty': self.cylinder_qty_by_group or 1,
             },
         }
+
+
+class MrpBomApuInherit(models.Model):
+    _inherit = 'mrp.bom'
+
+    apu_ids = fields.One2many(
+        'impsa.apu.survey',
+        'bom_id',
+        string='APUs Vinculados',
+    )
+
+    is_apu_locked = fields.Boolean(
+        string='Controlado por APU',
+        compute='_compute_is_apu_locked',
+    )
+
+    @api.depends('apu_ids', 'apu_ids.lead_id.selection_type', 'apu_ids.survey_id.lead_id.selection_type')
+    def _compute_is_apu_locked(self):
+        for bom in self:
+            bom.is_apu_locked = any(
+                apu._is_manufacturing_or_repair() for apu in bom.sudo().apu_ids
+            )
