@@ -35,6 +35,7 @@ Integración con procesos:
         "sale_management",
         "sale_stock",
         "mrp",
+        "sale_mrp",
         "hr",  #'approvals'
         "account",
         "l10n_mx_edi_landing",
@@ -62,6 +63,7 @@ Integración con procesos:
         "report/sale_order_templates.xml",
         "report/report_cut_order.xml",
         "views/apu_survey_views.xml",
+        "views/apu_manufacture_views.xml",
         "views/integration_menu.xml",
         "views/saler_view.xml",
         "views/hr_department_inherit_view.xml",

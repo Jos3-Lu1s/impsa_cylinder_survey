@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_impsa_apu_manufacture_list" model="ir.ui.view">
+        <field name="name">impsa.apu.survey.manufacture.list</field>
+        <field name="model">impsa.apu.survey</field>
+        <!-- Prioridad baja: no debe reemplazar la lista normal de APU -->
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="Manufacturas" create="0" decoration-muted="state == 'cancel'">
+                <field name="manufacturing_order_ref" decoration-bf="1"/>
+                <field name="partner_id" widget="many2one_avatar"/>
+                <field name="apu_product_id"/>
+                <field name="lead_id"/>
+                <field name="date"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="gran_total_lm"/>
+                <field name="state" string="Estado APU" widget="badge"
+                       decoration-warning="state == 'draft'"
+                       decoration-success="state == 'confirmed'"
+                       decoration-danger="state == 'cancel'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_impsa_apu_manufacture" model="ir.actions.act_window">
+        <field name="name">Manufacturas</field>
+        <field name="res_model">impsa.apu.survey</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('lead_id.selection_type', '=', 'manufacturing')]</field>
+        <field name="context">{'create': False}</field>
+        <field name="search_view_id" ref="view_impsa_apu_survey_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay manufacturas todavía
+            </p>
+            <p>
+                Aquí aparecen los APU de las oportunidades de tipo Fabricación.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_impsa_apu_manufacture_list_view" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_impsa_apu_manufacture_list"/>
+        <field name="act_window_id" ref="action_impsa_apu_manufacture"/>
+    </record>
+</odoo>
