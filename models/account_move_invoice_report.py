@@ -231,6 +231,19 @@ class AccountMove(models.Model):
             (code for code in installed if code.startswith("es")), self.env.lang
         )
 
+    @staticmethod
+    def _impsa_line_name(line):
+        """Devuelve la descripción de la línea sin la referencia interna [default_code]."""
+        raw = line.name or line.product_id.name or ""
+        code = line.product_id.default_code
+        if code and raw:
+            prefix = f"[{code}]"
+            if raw.startswith(prefix):
+                raw = raw[len(prefix):].lstrip()
+            else:
+                raw = raw.replace(f"{prefix} ", "").replace(prefix, "").strip()
+        return raw
+
     def _impsa_report_values(self):
         self.ensure_one()
         # Todos los textos (unidades SAT, régimen, plazos...) en español
@@ -282,8 +295,8 @@ class AccountMove(models.Model):
                     "uom": uom.name or "",
                     "uom_sat": (UNIDADES_SAT.get(uom_sat.code) or uom_sat.name) if uom_sat else "",
                     "sat_code": prod_sat.code if prod_sat else "",
-                    "name": line.name or line.product_id.display_name or "",
-                    "desc": " ".join(p for p in [prod_sat.code if prod_sat else "", line.name or line.product_id.display_name or ""] if p),
+                    "name": self._impsa_line_name(line),
+                    "desc": " ".join(p for p in [prod_sat.code if prod_sat else "", self._impsa_line_name(line)] if p),
                     "customs": customs,
                     "pedimentos": self._impsa_pedimentos(line),
                     "discount": f"{line.discount:g}%" if line.discount else "",
