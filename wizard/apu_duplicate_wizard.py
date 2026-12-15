@@ -18,7 +18,7 @@ class ApuDuplicateWizard(models.TransientModel):
     source_apu_id = fields.Many2one(
         'impsa.apu.survey',
         string='APU a duplicar',
-        domain="[('state', '!=', 'cancel')]",
+        domain="[('state', '=', 'confirmed')]",
     )
 
     available_lead_ids = fields.Many2many(
@@ -54,14 +54,26 @@ class ApuDuplicateWizard(models.TransientModel):
 
     @api.depends('mode')
     def _compute_available_lead_ids(self):
+        etapa_apu = self.env['crm.stage'].search([('stage_type', '=', 'apu')], limit=1)
+        usuario_autorizado_apu = (
+            not etapa_apu
+            or not etapa_apu.authorized_user_ids
+            or self.env.user in etapa_apu.authorized_user_ids
+        )
         leads = self.env['crm.lead'].search([
             ('type', '=', 'opportunity'),
             ('selection_type', '=', 'manufacturing'),
-            ('stage_id.stage_type', '=', 'apu'),
+            ('stage_id.stage_type', 'in', ('none', 'apu')),
+            ('stage_id.is_won', '=', False),
+            ('final_lap', '=', False),
             ('active', '=', True),
         ])
         valid_leads = leads.filtered(
-            lambda l: not l.sudo().apu_survey_ids and l.is_user_authorized
+            lambda l: not l.sudo().apu_survey_ids and (
+                l.is_user_authorized
+                if l.stage_id.stage_type == 'apu'
+                else usuario_autorizado_apu
+            )
         )
         for rec in self:
             rec.available_lead_ids = valid_leads
@@ -79,7 +91,6 @@ class ApuDuplicateWizard(models.TransientModel):
     @api.onchange('source_apu_id')
     def _onchange_source_apu_id(self):
         if self.source_apu_id:
-            self.apu_product_id = self.source_apu_id.apu_product_id
             self.cylinder_qty = self.source_apu_id.cylinder_qty_by_group or 1
 
     def action_confirm(self):
@@ -109,7 +120,7 @@ class ApuDuplicateWizard(models.TransientModel):
         if not self.lead_id.partner_id:
             if not self.partner_id:
                 raise ValidationError(_("La oportunidad no tiene cliente; selecciona un cliente para continuar."))
-            self.lead_id.partner_id = self.partner_id
+            self.lead_id.sudo().partner_id = self.partner_id
         if not self.apu_product_id:
             raise ValidationError(_("Debes seleccionar el cilindro a trabajar."))
         if self.cylinder_qty <= 0:

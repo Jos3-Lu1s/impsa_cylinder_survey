@@ -470,6 +470,9 @@ class ApuSurvey(models.Model):
         new_apu = self.with_context(skip_survey_sync=True).create(apu_vals)
         # Se escribe después de crear porque cylinder_qty_by_group es related a group_id.quantity
         new_apu.write({'cylinder_qty_by_group': cylinder_qty})
+
+        if lead.stage_id.stage_type == 'none' and not lead.stage_id.is_won:
+            lead._sync_stage_from_type('apu')
         return new_apu
 
     def action_open_duplicate_wizard(self):
@@ -484,7 +487,6 @@ class ApuSurvey(models.Model):
             'context': {
                 'default_mode': 'from_apu',
                 'default_source_apu_id': self.id,
-                'default_apu_product_id': self.apu_product_id.id,
                 'default_cylinder_qty': self.cylinder_qty_by_group or 1,
             },
         }
