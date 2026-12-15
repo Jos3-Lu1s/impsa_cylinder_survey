@@ -21,17 +21,7 @@ class CrmQuotationPartner(models.TransientModel):
             }
             
         elif self.env.context.get('open_apu'):
-            return {
-                'type': 'ir.actions.act_window',
-                'name': 'Nueva APU',
-                'res_model': 'impsa.apu.survey',
-                'view_mode': 'form',
-                'target': 'current',
-                'context': {
-                    'default_lead_id': self.lead_id.id,
-                    'default_partner_id': self.lead_id.partner_id.id if self.lead_id.partner_id else False,
-                }
-            }
+            return self.lead_id._action_open_apu_wizard()
             
         return res
 
@@ -300,6 +290,22 @@ class CrmDecision(models.Model):
             }
         }
         
+    def _action_open_apu_wizard(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('APU'),
+            'res_model': 'impsa.apu.duplicate.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_mode': 'from_crm',
+                'default_crm_action': 'new',
+                'default_lead_id': self.id,
+                'default_partner_id': self.partner_id.id if self.partner_id else False,
+            }
+        }
+
     def action_open_apu(self):
         self.ensure_one()
 
@@ -309,17 +315,7 @@ class CrmDecision(models.Model):
             action['context'] = dict(self.env.context, open_apu=True)
             return action
 
-        return {
-            'type': 'ir.actions.act_window',
-            'name': 'Nueva APU',
-            'res_model': 'impsa.apu.survey',
-            'view_mode': 'form',
-            'target': 'current',
-            'context': {
-                'default_lead_id': self.id,
-                'default_partner_id': self.partner_id.id,
-            }
-        }
+        return self._action_open_apu_wizard()
         
     def action_view_apus(self):
         self.ensure_one()
