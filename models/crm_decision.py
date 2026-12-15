@@ -142,6 +142,13 @@ class CrmDecision(models.Model):
         # Sin nombre automático: el usuario debe capturarlo.
         pass
 
+    @api.onchange('commercial_partner_id')
+    def _onchange_commercial_partner_id(self):
+        # El core pone "Oportunidad de <empresa>"; el nombre se captura a mano.
+        sin_nombre = self.filtered(lambda lead: not lead.name)
+        super()._onchange_commercial_partner_id()
+        sin_nombre.name = False
+
     def action_set_won_rainbowman(self):
         res = self.with_context(set_won_official=True).sudo()
         result = super(CrmDecision, res).action_set_won_rainbowman()
