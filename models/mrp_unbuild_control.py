@@ -307,15 +307,16 @@ class SaleOrderMrpTableView(models.Model):
         return super().action_cancel()
 
     def _get_all_related_mrp_productions(self):
-        """Incluye las órdenes de fabricación (activas, desmanteladas y canceladas)
-        asociadas por origen o por la Lista de Materiales del APU de esta venta."""
+        """Órdenes de fabricación asociadas por origen o por la Lista de Materiales
+        del APU de esta venta. Solo las activas: se excluyen las canceladas y las
+        desmanteladas."""
         self.ensure_one()
         MrpProduction = self.env['mrp.production'].sudo()
         domain = [('origin', '=', self.name)]
         apu = self.sudo().apu_id
         if apu and apu._is_manufacturing_or_repair() and apu.bom_id:
             domain = ['|', ('origin', '=', self.name), ('bom_id', '=', apu.bom_id.id)]
-        return MrpProduction.search(domain)
+        return MrpProduction.search(domain).filtered(lambda m: m.impsa_mo_status == 'active')
 
     def _compute_mrp_production_ids(self):
         super()._compute_mrp_production_ids()
@@ -325,7 +326,9 @@ class SaleOrderMrpTableView(models.Model):
             apu = order.sudo().apu_id
             if not (apu and apu._is_manufacturing_or_repair()):
                 continue
-            all_mos = order.mrp_production_ids | order._get_all_related_mrp_productions()
+            all_mos = (
+                order.mrp_production_ids | order._get_all_related_mrp_productions()
+            ).filtered(lambda m: m.impsa_mo_status == 'active')
             order.mrp_production_ids = all_mos
             order.mrp_production_count = len(all_mos)
 
@@ -333,7 +336,9 @@ class SaleOrderMrpTableView(models.Model):
         self.ensure_one()
         apu = self.sudo().apu_id
         if apu and apu._is_manufacturing_or_repair():
-            all_mos = self.mrp_production_ids | self._get_all_related_mrp_productions()
+            all_mos = (
+                self.mrp_production_ids | self._get_all_related_mrp_productions()
+            ).filtered(lambda m: m.impsa_mo_status == 'active')
             if all_mos:
                 return {
                     'type': 'ir.actions.act_window',

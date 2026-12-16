@@ -18,9 +18,11 @@ class ApuSurveyManufacture(models.Model):
             # Las que Odoo genera desde la venta, más las capturadas a mano
             # con la venta o el APU como documento de origen.
             origins = [name for name in orders.mapped("name") + [apu.name] if name]
-            productions = orders.mrp_production_ids | Production.search(
-                [("origin", "in", origins), ("state", "!=", "cancel")]
-            )
+            # Solo órdenes activas: sin canceladas ni desmanteladas.
+            productions = (
+                orders.mrp_production_ids
+                | Production.search([("origin", "in", origins)])
+            ).filtered(lambda m: m.impsa_mo_status == "active")
             apu.manufacturing_order_ref = (
                 ", ".join(productions.sorted("name").mapped("name"))
                 or "Sin orden de manufactura"
