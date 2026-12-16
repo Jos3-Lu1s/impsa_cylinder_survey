@@ -33,13 +33,27 @@ class MrpProductionUnbuildControl(models.Model):
         compute='_compute_apu_info',
     )
 
-    @api.depends('bom_id', 'bom_id.apu_ids', 'bom_id.is_apu_locked')
+    apu_selection_type = fields.Selection([
+        ('manufacturing', 'Fabricación'),
+        ('repair', 'Reparación'),
+        ('material', 'Material de línea'),
+    ], string='Tipo de Cilindro', compute='_compute_apu_info')
+
+    @api.depends(
+        'bom_id',
+        'bom_id.apu_ids',
+        'bom_id.is_apu_locked',
+        'bom_id.apu_ids.lead_id.selection_type',
+        'bom_id.apu_ids.survey_id.lead_id.selection_type',
+    )
     def _compute_apu_info(self):
         for mo in self:
             bom = mo.sudo().bom_id
             apu = bom.apu_ids[:1] if bom and bom.apu_ids else self.env['impsa.apu.survey']
             mo.apu_id = apu.id if apu else False
             mo.is_apu_mo = bool(bom and bom.is_apu_locked)
+            lead = (apu.lead_id or (apu.survey_id and apu.survey_id.lead_id)) if apu else False
+            mo.apu_selection_type = lead.selection_type if lead else False
 
     @api.depends('qty_produced', 'unbuild_ids.state', 'unbuild_ids.product_qty', 'state')
     def _compute_unbuild_quantities(self):
@@ -292,6 +306,38 @@ class SaleOrderMrpTableView(models.Model):
                 details.append(_(
                     "Cancela las órdenes de fabricación activas: %s"
                 ) % ", ".join(open_active.mapped('name')))
+
+            pending_returns = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'incoming'
+                and p.state not in ('done', 'cancel')
+            )
+            has_delivered = bool(order.order_line.filtered(
+                lambda l: not l.display_type
+                and float_compare(
+                    l.qty_delivered, 0.0,
+                    precision_rounding=l.product_uom_id.rounding or 0.0001,
+                ) > 0
+            ))
+
+            if pending_returns or has_delivered:
+                if pending_returns:
+                    step1 = _(
+                        "1. Valida la devolución pendiente (%(returns)s) hasta que quede en 'Hecho'."
+                    ) % {'returns': ", ".join(pending_returns.mapped('name'))}
+                else:
+                    step1 = _(
+                        "1. Devuelve los productos de la entrega y valida la devolución (WH/IN) hasta que quede en 'Hecho'."
+                    )
+                step2 = _("2. %s") % "\n".join(details)
+                raise ValidationError(_(
+                    "No puedes cancelar la orden %(order)s porque ya tiene productos entregados y el APU %(apu)s tiene órdenes de fabricación activas.\n"
+                    "Sigue este orden:\n%(step1)s\n%(step2)s"
+                ) % {
+                    'order': order.name,
+                    'apu': apu.name,
+                    'step1': step1,
+                    'step2': step2,
+                })
 
             raise ValidationError(_(
                 "No puedes cancelar la orden %(order)s porque el APU %(apu)s aún tiene órdenes de fabricación activas.\n"

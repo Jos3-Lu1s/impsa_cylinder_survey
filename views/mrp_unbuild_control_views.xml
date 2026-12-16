@@ -25,6 +25,7 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='origin']" position="after">
                 <field name="apu_id" optional="show"/>
+                <field name="apu_selection_type" optional="show"/>
             </xpath>
             <xpath expr="//field[@name='state']" position="after">
                 <field name="impsa_mo_status"
