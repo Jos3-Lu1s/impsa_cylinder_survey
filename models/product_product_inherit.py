@@ -1,5 +1,5 @@
 from odoo import _, api, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 
 
 class ProductProductInherit(models.Model):
@@ -19,3 +19,9 @@ class ProductProductInherit(models.Model):
         if 'active' in vals and not vals['active'] and self & self._get_temp_placeholder_variants():
             raise UserError(_("El producto comodín de líneas temporales no se puede archivar."))
         return super().write(vals)
+
+    @api.model
+    def name_create(self, name):
+        if not self.env.context.get('default_categ_id'):
+            raise ValidationError(_("Debes seleccionar una categoría para crear el producto."))
+        return super().name_create(name)
