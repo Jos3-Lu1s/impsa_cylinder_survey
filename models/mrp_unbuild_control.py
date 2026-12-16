@@ -1,0 +1,494 @@
+from odoo import api, fields, models, _
+from odoo.exceptions import ValidationError
+from odoo.tools.float_utils import float_compare
+
+
+class MrpProductionUnbuildControl(models.Model):
+    _inherit = 'mrp.production'
+
+    unbuilt_qty = fields.Float(
+        string='Cantidad Desmantelada',
+        compute='_compute_unbuild_quantities',
+    )
+
+    remaining_unbuild_qty = fields.Float(
+        string='Disponible para Desmantelar',
+        compute='_compute_unbuild_quantities',
+    )
+
+    impsa_mo_status = fields.Selection([
+        ('active', 'Activa'),
+        ('unbuilt', 'Desmantelada (Cancelada)'),
+        ('cancel', 'Cancelada'),
+    ], string='Estatus', compute='_compute_impsa_mo_status')
+
+    apu_id = fields.Many2one(
+        'impsa.apu.survey',
+        string='APU',
+        compute='_compute_apu_info',
+    )
+
+    is_apu_mo = fields.Boolean(
+        string='Fabricación de APU',
+        compute='_compute_apu_info',
+    )
+
+    @api.depends('bom_id', 'bom_id.apu_ids', 'bom_id.is_apu_locked')
+    def _compute_apu_info(self):
+        for mo in self:
+            bom = mo.sudo().bom_id
+            apu = bom.apu_ids[:1] if bom and bom.apu_ids else self.env['impsa.apu.survey']
+            mo.apu_id = apu.id if apu else False
+            mo.is_apu_mo = bool(bom and bom.is_apu_locked)
+
+    @api.depends('qty_produced', 'unbuild_ids.state', 'unbuild_ids.product_qty', 'state')
+    def _compute_unbuild_quantities(self):
+        for mo in self:
+            done_unbuilds = mo.unbuild_ids.filtered(lambda u: u.state == 'done')
+            unbuilt = sum(done_unbuilds.mapped('product_qty'))
+            mo.unbuilt_qty = unbuilt
+            if mo.state == 'done':
+                mo.remaining_unbuild_qty = max(mo.qty_produced - unbuilt, 0.0)
+            else:
+                mo.remaining_unbuild_qty = 0.0
+
+    @api.depends('state', 'qty_produced', 'unbuild_ids.state', 'unbuild_ids.product_qty')
+    def _compute_impsa_mo_status(self):
+        for mo in self:
+            rounding = mo.product_uom_id.rounding or 0.0001
+            if mo.state == 'cancel':
+                mo.impsa_mo_status = 'cancel'
+            elif (
+                mo.state == 'done'
+                and float_compare(mo.qty_produced, 0.0, precision_rounding=rounding) > 0
+                and float_compare(mo.remaining_unbuild_qty, 0.0, precision_rounding=rounding) <= 0
+            ):
+                mo.impsa_mo_status = 'unbuilt'
+            else:
+                mo.impsa_mo_status = 'active'
+
+    def button_unbuild(self):
+        self.ensure_one()
+        rounding = self.product_uom_id.rounding or 0.0001
+        if float_compare(self.remaining_unbuild_qty, 0.0, precision_rounding=rounding) <= 0:
+            raise ValidationError(_(
+                "Todas las unidades producidas de %s ya fueron desmanteladas."
+            ) % self.name)
+        action = super().button_unbuild()
+        ctx = dict(action.get('context') or {})
+        ctx['default_product_qty'] = self.remaining_unbuild_qty
+        action['context'] = ctx
+        return action
+
+    def _check_pending_returns_before_apu_unbuild(self):
+        """Valida que no existan devoluciones (WH/IN) sin validar ni entregas
+        pendientes de devolver en las órdenes de venta del APU antes de desmantelar
+        para regresar al APU."""
+        self.ensure_one()
+        if not self.is_apu_mo or not self.apu_id:
+            return
+        for quote in self.apu_id.sudo().quote_ids:
+            if quote.state != 'sale':
+                continue
+            pending_returns = quote.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'incoming'
+                and p.state not in ('done', 'cancel')
+            )
+            if pending_returns:
+                raise ValidationError(_(
+                    "Tienes una devolución pendiente sin validar (%(returns)s) en la orden %(order)s.\n"
+                    "Primero entra a %(returns)s y presiona 'Validar' hasta que quede en 'Hecho' antes de desmantelar."
+                ) % {
+                    'returns': ", ".join(pending_returns.mapped('name')),
+                    'order': quote.name,
+                })
+
+            delivered_lines = quote.order_line.filtered(
+                lambda l: not l.display_type
+                and float_compare(
+                    l.qty_delivered, 0.0,
+                    precision_rounding=l.product_uom_id.rounding or 0.0001,
+                ) > 0
+            )
+            if delivered_lines:
+                raise ValidationError(_(
+                    "La orden %(order)s aún tiene productos marcados como Entregados.\n"
+                    "Primero devuelve la entrega y valida la devolución (WH/IN) hasta que quede en 'Hecho' "
+                    "antes de desmantelar y regresar al APU."
+                ) % {'order': quote.name})
+
+    def _open_update_apu_wizard_if_applicable(self):
+        """Abre el asistente para ir al APU solo si esta fabricación es de un APU
+        de Fabricación/Reparación y ya no quedan órdenes de fabricación activas."""
+        if len(self) != 1 or self.env.context.get('skip_apu_update_wizard'):
+            return False
+        if not self.is_apu_mo or not self.apu_id or not self.bom_id:
+            return False
+
+        mos = self.env['mrp.production'].sudo().search([('bom_id', '=', self.bom_id.id)])
+        active_mos = mos.filtered(lambda m: m.impsa_mo_status == 'active')
+        if active_mos:
+            return False
+
+        wizard = self.env['impsa.mo.update.apu.wizard'].create({
+            'apu_id': self.apu_id.id,
+            'mo_id': self.id,
+        })
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Actualizar Lista de Materiales (APU)'),
+            'res_model': 'impsa.mo.update.apu.wizard',
+            'view_mode': 'form',
+            'res_id': wizard.id,
+            'target': 'new',
+        }
+
+    def action_cancel(self):
+        res = super().action_cancel()
+        if self.env.context.get('skip_sale_reset_on_mo_cancel'):
+            return res
+
+        MrpProduction = self.env['mrp.production'].sudo()
+        for mo in self:
+            if not mo.is_apu_mo or not mo.apu_id or not mo.bom_id:
+                continue
+            mos = MrpProduction.search([('bom_id', '=', mo.bom_id.id)])
+            if mos.filtered(lambda m: m.impsa_mo_status == 'active'):
+                continue
+            for quote in mo.apu_id.sudo().quote_ids:
+                if quote.state == 'sale' and not quote.picking_ids.filtered(lambda p: p.state == 'done'):
+                    quote.with_context(
+                        skip_apu_update_wizard=True,
+                        skip_sale_reset_on_mo_cancel=True,
+                    )._action_cancel()
+                    quote.action_draft()
+
+                    warning_type = self.env.ref('mail.mail_activity_data_warning', raise_if_not_found=False)
+                    if warning_type:
+                        cancelled_pickings = quote.picking_ids.filtered(lambda p: p.state == 'cancel')
+                        warning_activities = cancelled_pickings.sudo().activity_ids.filtered(
+                            lambda a: a.activity_type_id == warning_type
+                        )
+                        if warning_activities:
+                            warning_activities.action_feedback(
+                                feedback=_("Cerrada automáticamente al cancelar la fabricación %s.") % mo.name
+                            )
+        return res
+
+
+class MrpUnbuildControl(models.Model):
+    _inherit = 'mrp.unbuild'
+
+    available_unbuild_qty = fields.Float(
+        string='Disponible para desmantelar',
+        related='mo_id.remaining_unbuild_qty',
+        readonly=True,
+    )
+
+    @api.model
+    def default_get(self, fields_list):
+        res = super().default_get(fields_list)
+        mo_id = res.get('mo_id') or self.env.context.get('default_mo_id')
+        if mo_id:
+            mo = self.env['mrp.production'].browse(mo_id)
+            if mo.exists() and mo.remaining_unbuild_qty > 0:
+                res['product_qty'] = mo.remaining_unbuild_qty
+        return res
+
+    @api.onchange('mo_id')
+    def _onchange_mo_id_remaining_qty(self):
+        if self.mo_id and self.mo_id.remaining_unbuild_qty > 0:
+            self.product_qty = self.mo_id.remaining_unbuild_qty
+
+    def _check_unbuild_qty_limit(self):
+        for unbuild in self:
+            if not unbuild.mo_id:
+                continue
+            rounding = unbuild.product_uom_id.rounding or 0.0001
+            available = unbuild.mo_id.remaining_unbuild_qty
+            if float_compare(available, 0.0, precision_rounding=rounding) <= 0:
+                raise ValidationError(_(
+                    "La orden de fabricación %s ya no tiene unidades disponibles para desmantelar."
+                ) % unbuild.mo_id.name)
+            if float_compare(unbuild.product_qty, 0.0, precision_rounding=rounding) <= 0:
+                raise ValidationError(_(
+                    "La cantidad a desmantelar debe ser mayor a 0."
+                ))
+            if float_compare(unbuild.product_qty, available, precision_rounding=rounding) > 0:
+                raise ValidationError(_(
+                    "No puedes desmantelar %(qty)s unidades de %(mo)s. "
+                    "Solo hay %(avail)s unidades disponibles para desmantelar."
+                ) % {
+                    'qty': unbuild.product_qty,
+                    'mo': unbuild.mo_id.name,
+                    'avail': available,
+                })
+
+    def action_validate(self):
+        self._check_unbuild_qty_limit()
+        if (
+            not self.env.context.get('skip_apu_update_wizard')
+            and len(self) == 1
+            and self.mo_id
+            and self.mo_id.is_apu_mo
+            and self.mo_id.apu_id
+            and self.mo_id.bom_id
+        ):
+            rounding = self.product_uom_id.rounding or 0.0001
+            will_complete = float_compare(
+                self.product_qty,
+                self.mo_id.remaining_unbuild_qty,
+                precision_rounding=rounding,
+            ) >= 0
+            if will_complete:
+                other_mos = self.env['mrp.production'].sudo().search([
+                    ('bom_id', '=', self.mo_id.bom_id.id),
+                    ('id', '!=', self.mo_id.id),
+                ])
+                if not other_mos.filtered(lambda m: m.impsa_mo_status == 'active'):
+                    self.mo_id._check_pending_returns_before_apu_unbuild()
+                    wizard = self.env['impsa.mo.update.apu.wizard'].create({
+                        'apu_id': self.mo_id.apu_id.id,
+                        'mo_id': self.mo_id.id,
+                        'unbuild_id': self.id,
+                    })
+                    return {
+                        'type': 'ir.actions.act_window',
+                        'name': _('Actualizar Lista de Materiales (APU)'),
+                        'res_model': 'impsa.mo.update.apu.wizard',
+                        'view_mode': 'form',
+                        'res_id': wizard.id,
+                        'target': 'new',
+                    }
+        return super().action_validate()
+
+    def action_unbuild(self):
+        self._check_unbuild_qty_limit()
+        return super().action_unbuild()
+
+
+class SaleOrderMrpTableView(models.Model):
+    _inherit = 'sale.order'
+
+    def _check_no_active_apu_manufacturing_orders(self):
+        MrpProduction = self.env['mrp.production'].sudo()
+        for order in self:
+            apu = order.sudo().apu_id
+            if not apu or not apu._is_manufacturing_or_repair() or not apu.bom_id:
+                continue
+            mos = MrpProduction.search([('bom_id', '=', apu.bom_id.id)])
+            active_mos = mos.filtered(lambda m: m.impsa_mo_status == 'active')
+            if not active_mos:
+                continue
+
+            done_active = active_mos.filtered(lambda m: m.state == 'done')
+            open_active = active_mos - done_active
+            details = []
+            if done_active:
+                details.append(_(
+                    "Desmantela todas las piezas de: %s"
+                ) % ", ".join(done_active.mapped('name')))
+            if open_active:
+                details.append(_(
+                    "Cancela las órdenes de fabricación activas: %s"
+                ) % ", ".join(open_active.mapped('name')))
+
+            raise ValidationError(_(
+                "No puedes cancelar la orden %(order)s porque el APU %(apu)s aún tiene órdenes de fabricación activas.\n"
+                "Primero debes cancelar o desmantelar para poder editar la Lista de Materiales:\n%(details)s"
+            ) % {
+                'order': order.name,
+                'apu': apu.name,
+                'details': "\n".join(details),
+            })
+
+    def action_cancel(self):
+        self._check_no_active_apu_manufacturing_orders()
+        return super().action_cancel()
+
+    def _get_all_related_mrp_productions(self):
+        """Incluye las órdenes de fabricación (activas, desmanteladas y canceladas)
+        asociadas por origen o por la Lista de Materiales del APU de esta venta."""
+        self.ensure_one()
+        MrpProduction = self.env['mrp.production'].sudo()
+        domain = [('origin', '=', self.name)]
+        apu = self.sudo().apu_id
+        if apu and apu._is_manufacturing_or_repair() and apu.bom_id:
+            domain = ['|', ('origin', '=', self.name), ('bom_id', '=', apu.bom_id.id)]
+        return MrpProduction.search(domain)
+
+    def _compute_mrp_production_ids(self):
+        super()._compute_mrp_production_ids()
+        for order in self:
+            if not order.name:
+                continue
+            apu = order.sudo().apu_id
+            if not (apu and apu._is_manufacturing_or_repair()):
+                continue
+            all_mos = order.mrp_production_ids | order._get_all_related_mrp_productions()
+            order.mrp_production_ids = all_mos
+            order.mrp_production_count = len(all_mos)
+
+    def action_view_mrp_production(self):
+        self.ensure_one()
+        apu = self.sudo().apu_id
+        if apu and apu._is_manufacturing_or_repair():
+            all_mos = self.mrp_production_ids | self._get_all_related_mrp_productions()
+            if all_mos:
+                return {
+                    'type': 'ir.actions.act_window',
+                    'name': _('Órdenes de fabricación generadas por %s') % self.name,
+                    'res_model': 'mrp.production',
+                    'view_mode': 'list,form',
+                    'domain': [('id', 'in', all_mos.ids)],
+                    'context': {'default_origin': self.name},
+                }
+        action = super().action_view_mrp_production()
+        if isinstance(action, dict) and action.get('res_model') == 'mrp.production' and action.get('res_id'):
+            res_id = action.pop('res_id')
+            action.pop('views', None)
+            action['view_mode'] = 'list,form'
+            action['domain'] = [('id', '=', res_id)]
+        return action
+
+
+class StockRuleApuBom(models.Model):
+    _inherit = 'stock.rule'
+
+    def _get_apu_bom_from_values(self, product_id, values):
+        if not values:
+            return self.env['mrp.bom']
+
+        sale_order = False
+        sale_line_id = values.get('sale_line_id')
+        if sale_line_id:
+            sale_line = self.env['sale.order.line'].sudo().browse(sale_line_id)
+            if sale_line.exists():
+                sale_order = sale_line.order_id
+
+        if not sale_order and values.get('move_dest_ids'):
+            sale_lines = values['move_dest_ids'].sudo().mapped('sale_line_id')
+            if sale_lines:
+                sale_order = sale_lines[:1].order_id
+
+        if not sale_order and values.get('group_id'):
+            group = values['group_id']
+            if hasattr(group, 'sale_id') and group.sale_id:
+                sale_order = group.sudo().sale_id
+
+        if sale_order and sale_order.sudo().apu_id and sale_order.sudo().apu_id.bom_id:
+            bom = sale_order.sudo().apu_id.bom_id
+            if bom.product_tmpl_id == product_id.product_tmpl_id and (
+                not bom.product_id or bom.product_id == product_id
+            ):
+                return bom
+        return self.env['mrp.bom']
+
+    def _get_matching_bom(self, product_id, company_id, values):
+        apu_bom = self._get_apu_bom_from_values(product_id, values)
+        if apu_bom:
+            return apu_bom
+        return super()._get_matching_bom(product_id, company_id, values)
+
+
+class ApuSurveyMrpLock(models.Model):
+    _inherit = 'impsa.apu.survey'
+
+    def _check_no_active_manufacturing_orders(self, action_label):
+        """Impide cancelar, regresar a borrador o confirmar un APU de Fabricación/Reparación
+        mientras existan órdenes de fabricación activas asociadas a su Lista de Materiales."""
+        MrpProduction = self.env['mrp.production'].sudo()
+        for apu in self:
+            if not apu._is_manufacturing_or_repair() or not apu.bom_id:
+                continue
+            mos = MrpProduction.search([('bom_id', '=', apu.bom_id.id)])
+            active_mos = mos.filtered(lambda m: m.impsa_mo_status == 'active')
+            if not active_mos:
+                continue
+
+            done_active = active_mos.filtered(lambda m: m.state == 'done')
+            open_active = active_mos - done_active
+            details = []
+            if done_active:
+                details.append(_(
+                    "Desmantela todas las piezas de: %s"
+                ) % ", ".join(done_active.mapped('name')))
+            if open_active:
+                details.append(_(
+                    "Cancela las órdenes en proceso/confirmadas: %s"
+                ) % ", ".join(open_active.mapped('name')))
+
+            raise ValidationError(_(
+                "No puedes %(action)s el APU %(apu)s porque aún tiene órdenes de fabricación activas.\n%(details)s"
+            ) % {
+                'action': action_label,
+                'apu': apu.name,
+                'details': "\n".join(details),
+            })
+
+    def action_cancel(self):
+        self._check_no_active_manufacturing_orders(_("cancelar"))
+        return super().action_cancel()
+
+    def action_set_draft(self):
+        self._check_no_active_manufacturing_orders(_("regresar a borrador"))
+        return super().action_set_draft()
+
+    def action_to_confirmed(self):
+        self._check_no_active_manufacturing_orders(_("confirmar"))
+        return super().action_to_confirmed()
+
+
+class ImpsaMoUpdateApuWizard(models.TransientModel):
+    _name = 'impsa.mo.update.apu.wizard'
+    _description = 'Confirmar desmantelamiento y actualización de APU'
+
+    apu_id = fields.Many2one('impsa.apu.survey', string='APU', readonly=True)
+    mo_id = fields.Many2one('mrp.production', string='Orden de Fabricación', readonly=True)
+    unbuild_id = fields.Many2one('mrp.unbuild', string='Orden de Desmantelamiento', readonly=True)
+
+    def action_go_to_apu(self):
+        """Primero ejecuta el desmantelamiento (regresando componentes al almacén).
+        Solo si el desmantelamiento se completa, regresa la Orden de Venta a
+        Cotización, pasa el APU a Borrador y redirige al APU."""
+        self.ensure_one()
+
+        if self.mo_id:
+            self.mo_id._check_pending_returns_before_apu_unbuild()
+
+        if self.unbuild_id and self.unbuild_id.state != 'done':
+            res = self.unbuild_id.with_context(skip_apu_update_wizard=True).action_validate()
+            if self.unbuild_id.state != 'done':
+                return res or {'type': 'ir.actions.act_window_close'}
+
+        apu = self.apu_id.sudo()
+        if not apu:
+            return {'type': 'ir.actions.act_window_close'}
+
+        for quote in apu.quote_ids:
+            if quote.state == 'sale':
+                quote.with_context(
+                    skip_apu_update_wizard=True,
+                    skip_sale_reset_on_mo_cancel=True,
+                )._action_cancel()
+            if quote.state == 'cancel':
+                quote.action_draft()
+
+        if apu.state != 'draft':
+            apu.action_set_draft()
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Análisis de Precios Unitarios'),
+            'res_model': 'impsa.apu.survey',
+            'view_mode': 'form',
+            'res_id': apu.id,
+            'target': 'current',
+        }
+
+    def action_cancel_wizard(self):
+        """Cancela sin ejecutar el desmantelamiento ni modificar inventario, venta o APU."""
+        self.ensure_one()
+        if self.unbuild_id and self.unbuild_id.state == 'draft':
+            self.unbuild_id.sudo().unlink()
+        return {'type': 'ir.actions.act_window_close'}
