@@ -191,7 +191,7 @@
                             <span class="o_impsa_label">Vigencia de la cotización:</span>
                             <span t-out="validity_days"/> DÍAS
                         </div>
-                        <div class="o_impsa_small">EL FLETE CORRE A CUENTA Y RIESGO DEL CLIENTE.</div>
+                        <div t-if="doc.dropship_option != 'labsus'" class="o_impsa_small">EL FLETE CORRE A CUENTA Y RIESGO DEL CLIENTE.</div>
                     </div>
                     <div class="o_impsa_totals">
                         <table>
