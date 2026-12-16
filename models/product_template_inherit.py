@@ -1,5 +1,5 @@
 from odoo import _, api, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 
 PLACEHOLDER_XMLID = 'impsa_cylinder_survey.product_temp_placeholder'
 
@@ -30,3 +30,9 @@ class ProductTemplateInherit(models.Model):
                     "dejar de vender ni cambiar de tipo o empresa."
                 ))
         return super().write(vals)
+
+    @api.model
+    def name_create(self, name):
+        if not self.env.context.get('default_categ_id'):
+            raise ValidationError(_("Debes seleccionar una categoría para crear el producto."))
+        return super().name_create(name)

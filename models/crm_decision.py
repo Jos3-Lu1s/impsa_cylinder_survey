@@ -142,7 +142,14 @@ class CrmDecision(models.Model):
         res = super(CrmDecision, self.with_context(set_won_official=True)).action_set_won()
         self.sudo().write({'final_lap': True})
         return res
-    
+
+    @api.onchange('commercial_partner_id')
+    def _onchange_commercial_partner_id(self):
+        # El core pone "Oportunidad de <empresa>"; el nombre se captura a mano.
+        sin_nombre = self.filtered(lambda lead: not lead.name)
+        super()._onchange_commercial_partner_id()
+        sin_nombre.name = False
+
     def _sync_stage_from_type(self, stage_type):
         self.ensure_one()
 

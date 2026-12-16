@@ -9,6 +9,7 @@
     <menuitem id="menu_sale_apu_survey_actions_root" name="APU" parent="sale.menu_sale_config" sequence="60" groups="impsa_cylinder_survey.group_apu_manager"/>
     
     <menuitem id="menu_cylinder_survey_all" name="Todos los Registros" parent="menu_crm_cylinder_survey_root" action="action_impsa_cylinder_survey_all" sequence="10"/>
+    <menuitem id="menu_cylinder_manufacture" name="Manufacturas" parent="menu_crm_cylinder_survey_root" action="action_impsa_apu_manufacture" sequence="15" groups="impsa_cylinder_survey.group_apu_user"/>
     <menuitem id="menu_cylinder_survey_draft" name="Levantamientos" parent="menu_crm_cylinder_survey_root" action="action_impsa_cylinder_survey_draft" sequence="20"/>
     <menuitem id="menu_cylinder_survey_apus" name="APUS" parent="menu_crm_cylinder_survey_root" action="action_impsa_cylinder_survey_apu" sequence="30" groups="impsa_cylinder_survey.group_cylinder_survey_user"/>
     <menuitem id="menu_cylinder_survey_quoted" name="Cotizaciones" parent="menu_crm_cylinder_survey_root" action="action_impsa_cylinder_survey_quoted" sequence="40"/>
