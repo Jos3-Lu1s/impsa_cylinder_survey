@@ -338,6 +338,11 @@ class SaleOrderSmart(models.Model):
         lead = self.opportunity_id
         return bool(lead and campo) and lead[campo] == clave
 
+    def impsa_cut_label_order_ids(self):
+        """Ids de las cotizaciones que llevan etiqueta de corte (solo Material de línea).
+        Lo consulta static/src/js/cut_label_print.js antes de imprimir."""
+        return [order.id for order in self if order._es_material_linea()]
+
     @api.depends("opportunity_id", "picking_ids.state")
     def _compute_x_bloquear_factura(self):
         campo, clave = self._campo_material_linea()
