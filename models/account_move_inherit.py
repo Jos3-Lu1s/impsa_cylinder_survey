@@ -31,6 +31,10 @@ class AccountMoveInherit(models.Model):
 
     @api.onchange('partner_id')
     def _onchange_partner_id_supplier_number(self):
+        if self.env.context.get('import_file'):
+            return
+        if self.env.user.has_group('impsa_cylinder_survey.group_invoice_without_supplier_number'):
+            return
         partner = self.partner_id.commercial_partner_id
         if self.move_type == 'out_invoice' and partner and not partner.supplier_number:
             return {
@@ -58,9 +62,9 @@ class AccountMoveInherit(models.Model):
                 )
         for move in self.filtered(lambda m: m.move_type == 'out_invoice'):
             errors = []
-            if not move.supplier_number:
+            if not move.supplier_number and not self.env.user.has_group('impsa_cylinder_survey.group_invoice_without_supplier_number'):
                 errors.append("El cliente %s no tiene Número de proveedor. " "Captúrelo en la ficha del contacto." % move.partner_id.commercial_partner_id.display_name)
-            if not move.customer_po:
+            if not move.customer_po and not self.env.user.has_group('impsa_cylinder_survey.group_invoice_without_customer_po'):
                 errors.append("Falta capturar la Orden de compra")
             if errors:
                 raise ValidationError(
