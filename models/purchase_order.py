@@ -20,6 +20,20 @@ class PurchaseCylinder(models.Model):
         compute_sudo=True
     )
 
+    apu_id = fields.Many2one(
+        "impsa.apu.survey",
+        string="APU",
+        ondelete="set null",
+        index=True,
+        copy=False,
+    )
+
+    apu_count = fields.Integer(
+        string="APU",
+        compute="_compute_apu_count",
+        compute_sudo=True,
+    )
+
 #    approval_request_id = fields.Many2one(
 #        'approval.request',
 #        string='Solicitud de Aprobación',
