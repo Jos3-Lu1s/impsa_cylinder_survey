@@ -324,9 +324,9 @@ class PurchaseCylinder(models.Model):
 
     
     def _prepare_invoice(self):
-        """Agrega la Orden de Trabajo a los datos de la factura de proveedor."""
+        """Agrega la APU / Orden de Fabricación a los datos de la factura de proveedor."""
         invoice_vals = super()._prepare_invoice()
-        survey = self.sudo().survey_id
-        if survey and invoice_vals.get('move_type') == 'in_invoice':
-            invoice_vals['survey_id'] = survey.id
+        apu = self.sudo().apu_id
+        if apu and invoice_vals.get('move_type') == 'in_invoice':
+            invoice_vals['apu_id'] = apu.id
         return invoice_vals

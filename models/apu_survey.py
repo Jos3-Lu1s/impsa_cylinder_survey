@@ -122,6 +122,19 @@ class ApuSurvey(models.Model):
         compute="_compute_purchase_order_count",
         compute_sudo=True,
     )
+
+    vendor_bill_ids = fields.One2many(
+        'account.move',
+        'apu_id',
+        string="Facturas de Proveedor",
+        domain=[('move_type', '=', 'in_invoice')],
+    )
+
+    vendor_bill_count = fields.Integer(
+        string="Facturas Proveedor",
+        compute="_compute_vendor_bill_count",
+        compute_sudo=True,
+    )
     
     #Financimiento
     is_financed = fields.Boolean(string="Es financiado", default=False)
@@ -411,6 +424,11 @@ class ApuSurvey(models.Model):
         for record in self:
             record.purchase_order_count = len(record.sudo().purchase_order_ids)
 
+    @api.depends('vendor_bill_ids')
+    def _compute_vendor_bill_count(self):
+        for record in self:
+            record.vendor_bill_count = len(record.sudo().vendor_bill_ids)
+
     def action_view_survey(self):
         self.ensure_one()
 
@@ -474,6 +492,21 @@ class ApuSurvey(models.Model):
             'domain': [('apu_id', '=', self.id)],
             'context': {'default_apu_id': self.id},
         }
+
+    def action_view_vendor_bills(self):
+        self.ensure_one()
+        bills = self.sudo().vendor_bill_ids
+        action = self.env['ir.actions.act_window']._for_xml_id('account.action_move_in_invoice_type')
+        if len(bills) == 1:
+            action['views'] = [(self.env.ref('account.view_move_form').id, 'form')]
+            action['res_id'] = bills.id
+        else:
+            action['domain'] = [('id', 'in', bills.ids)]
+        action['context'] = {
+            'default_move_type': 'in_invoice',
+            'default_apu_id': self.id,
+        }
+        return action
         
     def write(self, vals):
         result = super().write(vals)

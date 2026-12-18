@@ -26,3 +26,4 @@ access_impsa_sale_temp_product_wizard_line,impsa.sale.temp.product.wizard.line,m
 access_impsa_mo_update_apu_wizard,impsa.mo.update.apu.wizard,model_impsa_mo_update_apu_wizard,base.group_user,1,1,1,1
 access_impsa_apu_duplicate_wizard,impsa.apu.duplicate.wizard,model_impsa_apu_duplicate_wizard,impsa_cylinder_survey.group_apu_user,1,1,1,1
 access_impsa_apu_survey_purchase_user,impsa.apu.survey.purchase.read,model_impsa_apu_survey,purchase.group_purchase_user,1,0,0,0
+access_impsa_apu_survey_invoice_user,impsa.apu.survey.invoice.read,model_impsa_apu_survey,account.group_account_invoice,1,0,0,0
