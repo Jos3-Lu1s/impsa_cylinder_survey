@@ -18,6 +18,13 @@ class ApuSurveyManufacture(models.Model):
         compute_sudo=True,
     )
 
+    has_closed_mo = fields.Boolean(
+        string="Tiene orden de Fabricación cerrada",
+        compute="_compute_has_closed_mo",
+        search="_search_has_closed_mo",
+        compute_sudo=True,
+    )
+
     @api.depends("quote_ids")
     def _compute_manufacturing_order_ref(self):
         Production = self.env["mrp.production"].sudo()
@@ -80,12 +87,60 @@ class ApuSurveyManufacture(models.Model):
 
     @api.model
     def _search_has_open_mo(self, operator, value):
+        if operator not in ("=", "!=", "in", "not in"):
+            return NotImplemented
+
         open_mos = self.env["mrp.production"].sudo().search([
             ("state", "not in", ("done", "cancel")),
         ])
-        apu_ids = self._apu_ids_from_productions(open_mos)
-        is_positive = (operator == "=" and bool(value)) or (operator == "!=" and not bool(value))
-        return [("id", "in" if is_positive else "not in", list(apu_ids))]
+        apu_ids = list(self._apu_ids_from_productions(open_mos))
+
+        if operator in ("in", "not in"):
+            has_true = True in value
+            has_false = False in value
+            if has_true and has_false:
+                return [] if operator == "in" else [("id", "=", False)]
+            if not has_true and not has_false:
+                return [("id", "=", False)] if operator == "in" else []
+            is_positive = (operator == "in" and has_true) or (operator == "not in" and has_false)
+        else:
+            is_positive = (operator == "=" and bool(value)) or (operator == "!=" and not bool(value))
+
+        return [("id", "in" if is_positive else "not in", apu_ids)]
+
+    def _compute_has_closed_mo(self):
+        for apu in self:
+            open_mos = apu._get_related_productions(only_open=True)
+            all_active_mos = apu._get_related_productions(only_open=False)
+            apu.has_closed_mo = not open_mos and bool(all_active_mos)
+
+    @api.model
+    def _search_has_closed_mo(self, operator, value):
+        if operator not in ("=", "!=", "in", "not in"):
+            return NotImplemented
+
+        Production = self.env["mrp.production"].sudo()
+        open_mos = Production.search([("state", "not in", ("done", "cancel"))])
+        done_mos = Production.search([("state", "=", "done")]).filtered(
+            lambda m: m.impsa_mo_status != "unbuilt"
+        )
+        closed_apu_ids = list(
+            self._apu_ids_from_productions(done_mos)
+            - self._apu_ids_from_productions(open_mos)
+        )
+
+        if operator in ("in", "not in"):
+            has_true = True in value
+            has_false = False in value
+            if has_true and has_false:
+                return [] if operator == "in" else [("id", "=", False)]
+            if not has_true and not has_false:
+                return [("id", "=", False)] if operator == "in" else []
+            is_positive = (operator == "in" and has_true) or (operator == "not in" and has_false)
+        else:
+            is_positive = (operator == "=" and bool(value)) or (operator == "!=" and not bool(value))
+
+        return [("id", "in" if is_positive else "not in", closed_apu_ids)]
 
     @api.depends("name")
     @api.depends_context("display_apu_with_mo")

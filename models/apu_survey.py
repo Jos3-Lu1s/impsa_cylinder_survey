@@ -110,6 +110,18 @@ class ApuSurvey(models.Model):
         string="Cotizacion",
         compute="_compute_quote_count"
     )
+
+    purchase_order_ids = fields.One2many(
+        'purchase.order',
+        'apu_id',
+        string="Órdenes de Compra",
+    )
+
+    purchase_order_count = fields.Integer(
+        string="Compras",
+        compute="_compute_purchase_order_count",
+        compute_sudo=True,
+    )
     
     #Financimiento
     is_financed = fields.Boolean(string="Es financiado", default=False)
@@ -394,6 +406,11 @@ class ApuSurvey(models.Model):
         for record in self:
             record.quote_count = len(record.quote_ids)
 
+    @api.depends('purchase_order_ids')
+    def _compute_purchase_order_count(self):
+        for record in self:
+            record.purchase_order_count = len(record.sudo().purchase_order_ids)
+
     def action_view_survey(self):
         self.ensure_one()
 
@@ -436,6 +453,26 @@ class ApuSurvey(models.Model):
             'res_model': 'crm.lead',
             'view_mode': 'form',
             'res_id': self.lead_id.id,
+        }
+
+    def action_view_purchase_orders(self):
+        self.ensure_one()
+        orders = self.sudo().purchase_order_ids
+        if len(orders) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': 'Orden de Compra',
+                'res_model': 'purchase.order',
+                'view_mode': 'form',
+                'res_id': orders.id,
+            }
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Órdenes de Compra',
+            'res_model': 'purchase.order',
+            'view_mode': 'list,form',
+            'domain': [('apu_id', '=', self.id)],
+            'context': {'default_apu_id': self.id},
         }
         
     def write(self, vals):
