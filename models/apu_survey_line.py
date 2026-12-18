@@ -34,6 +34,15 @@ class SaleOrderLM(models.Model):
         index=True,
         help="Enlace técnico para sincronización automática con el levantamiento."
     )
+
+    bom_line_id = fields.Many2one(
+        'mrp.bom.line',
+        string='Línea de Lista de Materiales',
+        ondelete='set null',
+        copy=False,
+        index=True,
+        help="Enlace técnico para sincronización automática con la Lista de Materiales."
+    )
     
     #MÉTODOS PARA EL COMPORTAMIENTO DINÁMICO DEL COTIZADOR#
     @api.onchange('product_id')
@@ -71,6 +80,41 @@ class SaleOrderLM(models.Model):
             if record.apu_id.cylinder_qty_by_group > 0:            
                 record.cantidad_lm=(record.cantidad_lm*1)*record.apu_id.cylinder_qty_by_group """
 
+    def _sync_bom_line(self):
+        """Sincroniza esta línea del APU con su componente en mrp.bom.line (APU -> LdM)."""
+        for line in self:
+            apu = line.apu_id
+            if not apu or not apu._is_manufacturing_or_repair():
+                continue
+
+            if not apu.bom_id and apu.apu_product_id:
+                apu._ensure_bom()
+
+            bom = apu.bom_id
+            if not bom:
+                continue
+
+            product_variant = line.product_id.product_variant_id if line.product_id else False
+            if not product_variant:
+                if line.bom_line_id:
+                    old_bom_line = line.bom_line_id
+                    line.with_context(skip_bom_sync=True).write({'bom_line_id': False})
+                    old_bom_line.sudo().unlink()
+                continue
+
+            uom = line.unidad_lm or product_variant.uom_id
+            vals_bom_line = {
+                'bom_id': bom.id,
+                'product_id': product_variant.id,
+                'product_qty': line.cantidad_lm,
+                'product_uom_id': uom.id,
+            }
+            if line.bom_line_id:
+                line.bom_line_id.sudo().write(vals_bom_line)
+            else:
+                bom_line = self.env['mrp.bom.line'].sudo().create(vals_bom_line)
+                line.with_context(skip_bom_sync=True).write({'bom_line_id': bom_line.id})
+
     @api.model_create_multi
     def create(self, vals_list):
         lines = super().create(vals_list)
@@ -84,6 +128,9 @@ class SaleOrderLM(models.Model):
                         'obs': line.obs,
                     })
                     line.with_context(skip_survey_sync=True).write({'operational_line_id': op_line.id})
+
+        if not self.env.context.get('skip_bom_sync'):
+            lines._sync_bom_line()
                     
         return lines
 
@@ -101,14 +148,24 @@ class SaleOrderLM(models.Model):
                     
                     if vals_to_sync:
                         line.operational_line_id.with_context(skip_apu_sync=True).write(vals_to_sync)
+
+        if not self.env.context.get('skip_bom_sync') and any(
+            k in vals for k in ('product_id', 'cantidad_lm', 'unidad_lm', 'apu_id')
+        ):
+            self._sync_bom_line()
+
         return res
 
     def unlink(self):
         op_lines = self.mapped('operational_line_id')
+        bom_lines = self.mapped('bom_line_id')
         
         res = super().unlink()
         
         if op_lines and not self.env.context.get('skip_survey_sync'):
             op_lines.with_context(skip_apu_sync=True).unlink()
+
+        if bom_lines and not self.env.context.get('skip_bom_sync'):
+            bom_lines.sudo().unlink()
             
         return res

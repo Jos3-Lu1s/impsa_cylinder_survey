@@ -6,8 +6,8 @@ class AccountMoveInherit(models.Model):
 
     supplier_number = fields.Char(string="Número de proveedor", compute='_compute_supplier_number', store=True, readonly=True, copy=False, tracking=True, help="Se toma del Número de proveedor del cliente. Para cambiarlo, edite el contacto.",)
     customer_po = fields.Char(string="Orden de compra", copy=False, tracking=True, help="Número de la orden de compra del cliente.",)
-    survey_id = fields.Many2one('impsa.cylinder.survey', string="Orden de Trabajo", domain=[('state', '=', 'confirmed')], ondelete='set null', index=True, copy=False, tracking=True,)
-    cylinder_survey_count = fields.Integer(string="Cantidad de Órdenes de Trabajo", compute='_compute_cylinder_survey_count', compute_sudo=True,)
+    apu_id = fields.Many2one('impsa.apu.survey', string="APU / Orden de Fabricación", ondelete='set null', index=True, copy=False, tracking=True,)
+    apu_count = fields.Integer(string="Cantidad de APU", compute='_compute_apu_count', compute_sudo=True,)
 
     x_is_foreign_customer = fields.Boolean(
         string="Cliente extranjero",
@@ -75,65 +75,71 @@ class AccountMoveInherit(models.Model):
 
     @api.onchange('purchase_vendor_bill_id', 'purchase_id')
     def _onchange_purchase_auto_complete(self):
-        """Conserva la Orden de Trabajo de la factura y avisa si la
+        """Conserva la APU / Orden de Fabricación de la factura y avisa si la
         Orden de Compra elegida tiene una diferente."""
-        # 1. Antes: lo que hay ahora y lo que trae la compra
-        previous_survey = self.survey_id
+    
+        previous_apu = self.apu_id
         purchase = self.purchase_vendor_bill_id.purchase_order_id or self.purchase_id
-        new_survey = purchase.sudo().survey_id
+        new_apu = purchase.sudo().apu_id
 
-        # 2. Autocompletado original de Odoo
         res = super()._onchange_purchase_auto_complete()
 
-        # 3. Después: si son distintas, se conserva la anterior y se avisa
-        if previous_survey and new_survey and previous_survey != new_survey:
-            self.survey_id = previous_survey
+        if previous_apu and new_apu and previous_apu != new_apu:
+            self.apu_id = previous_apu
+            new_label = new_apu.with_context(display_apu_with_mo=True).display_name
+            prev_label = previous_apu.with_context(display_apu_with_mo=True).display_name
             return {
                 'warning': {
-                    'title': "Orden de Trabajo diferente",
+                    'title': "APU / Orden de Fabricación diferente",
                     'message': (
                         "Está autocompletando con la Orden de Compra %s, "
-                        "que pertenece a la Orden de Trabajo %s.\n\n"
-                        "Esta factura tiene la Orden de Trabajo %s, que se conservará.\n\n"
+                        "que pertenece a la APU / Orden de Fabricación %s.\n\n"
+                        "Esta factura tiene la APU / Orden de Fabricación %s, que se conservará.\n\n"
                         "Si no era su intención, use Descartar o elimine las líneas agregadas."
-                    ) % (purchase.name, new_survey.display_name, previous_survey.display_name),
+                    ) % (purchase.name, new_label, prev_label),
                 }
             }
+        if not self.apu_id and new_apu:
+            self.apu_id = new_apu
         return res
 
     
-    @api.onchange('survey_id')
-    def _onchange_survey_id_check_purchase(self):
-        """Avisa si la Orden de Trabajo elegida no coincide con la de
+    @api.onchange('apu_id')
+    def _onchange_apu_id_check_purchase(self):
+        """Avisa si la APU / Orden de Fabricación elegida no coincide con la de
         las Órdenes de Compra de las líneas de la factura."""
-        if not self.survey_id or self.move_type != 'in_invoice':
+        if not self.apu_id or self.move_type != 'in_invoice':
             return
         purchases = self.invoice_line_ids.purchase_line_id.order_id
-        purchase_surveys = purchases.sudo().survey_id
-        if purchase_surveys and self.survey_id not in purchase_surveys:
+        purchase_apus = purchases.sudo().apu_id
+        if purchase_apus and self.apu_id not in purchase_apus:
+            current_label = self.apu_id.with_context(display_apu_with_mo=True).display_name
+            purchase_labels = ", ".join(
+                purchase_apus.with_context(display_apu_with_mo=True).mapped('display_name')
+            )
             return {
                 'warning': {
-                    'title': "Orden de Trabajo diferente",
+                    'title': "APU / Orden de Fabricación diferente",
                     'message': (
-                        "La Orden de Trabajo %s no coincide con la de las Órdenes de Compra "
+                        "La APU / Orden de Fabricación %s no coincide con la de las Órdenes de Compra "
                         "de esta factura (%s).\n\n"
-                        "Si no era su intención, vuelva a seleccionar la Orden de Trabajo anterior "
+                        "Si no era su intención, vuelva a seleccionar la APU / Orden de Fabricación anterior "
                         "o use Descartar."
-                    ) % (self.survey_id.display_name, ", ".join(purchase_surveys.mapped('display_name'))),
+                    ) % (current_label, purchase_labels),
                 }
             }
 
-    @api.depends('survey_id')
-    def _compute_cylinder_survey_count(self):
+    @api.depends('apu_id')
+    def _compute_apu_count(self):
         for move in self:
-            move.cylinder_survey_count = 1 if move.survey_id else 0
+            move.apu_count = 1 if move.sudo().apu_id else 0
 
-    def action_view_survey(self):
+    def action_view_apu(self):
         self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'name': 'Orden de Trabajo',
-            'res_model': 'impsa.cylinder.survey',
+            'name': 'APU',
+            'res_model': 'impsa.apu.survey',
             'view_mode': 'form',
-            'res_id': self.survey_id.id,
+            'res_id': self.apu_id.id,
         }

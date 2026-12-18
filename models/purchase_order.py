@@ -20,6 +20,20 @@ class PurchaseCylinder(models.Model):
         compute_sudo=True
     )
 
+    apu_id = fields.Many2one(
+        "impsa.apu.survey",
+        string="APU / Orden de Fabricación",
+        ondelete="set null",
+        index=True,
+        copy=False,
+    )
+
+    apu_count = fields.Integer(
+        string="APU",
+        compute="_compute_apu_count",
+        compute_sudo=True,
+    )
+
 #    approval_request_id = fields.Many2one(
 #        'approval.request',
 #        string='Solicitud de Aprobación',
@@ -30,16 +44,6 @@ class PurchaseCylinder(models.Model):
 #        string='Es mi turno de aprobar',
 #        compute='_compute_is_my_approval_turn'
 #    )
-
-    def write(self, vals):
-        if 'survey_id' in vals:
-            for order in self:
-                if order.survey_id and vals['survey_id'] != order.survey_id.id:
-                    if not self.env.context.get('allow_survey_change'):
-                        raise UserError(_(
-                            "No puedes modificar la Orden de Trabajo porque la orden %s ya está relacionada a una."
-                        ) % order.name)
-        return super().write(vals)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -57,6 +61,11 @@ class PurchaseCylinder(models.Model):
     def _compute_cylinder_survey_count(self):
         for record in self:
             record.cylinder_survey_count = 1 if record.sudo().survey_id else 0
+
+    @api.depends('apu_id')
+    def _compute_apu_count(self):
+        for record in self:
+            record.apu_count = 1 if record.sudo().apu_id else 0
 
 
 #    @api.depends('state', 'approval_request_id')
@@ -81,6 +90,16 @@ class PurchaseCylinder(models.Model):
             'res_model': 'impsa.cylinder.survey',
             'view_mode': 'form',
             'res_id': self.survey_id.id,
+        }
+
+    def action_view_apu(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'APU',
+            'res_model': 'impsa.apu.survey',
+            'view_mode': 'form',
+            'res_id': self.apu_id.id,
         }
 
 #    def action_view_approval_request(self):
@@ -305,9 +324,9 @@ class PurchaseCylinder(models.Model):
 
     
     def _prepare_invoice(self):
-        """Agrega la Orden de Trabajo a los datos de la factura de proveedor."""
+        """Agrega la APU / Orden de Fabricación a los datos de la factura de proveedor."""
         invoice_vals = super()._prepare_invoice()
-        survey = self.sudo().survey_id
-        if survey and invoice_vals.get('move_type') == 'in_invoice':
-            invoice_vals['survey_id'] = survey.id
+        apu = self.sudo().apu_id
+        if apu and invoice_vals.get('move_type') == 'in_invoice':
+            invoice_vals['apu_id'] = apu.id
         return invoice_vals

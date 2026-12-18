@@ -1,0 +1,18 @@
+// Ajuste del encabezado "Folder" (web.external_layout_folder) para que la dirección
+// y el RFC de la empresa queden dentro de la franja superior sin chocar con el título.
+.o_folder_company_info {
+    margin-top: -8px;
+
+    div[name="company_address"] {
+        line-height: 1.25;
+
+        ul,
+        p {
+            margin-bottom: 0;
+        }
+
+        br:only-child {
+            display: none;
+        }
+    }
+}

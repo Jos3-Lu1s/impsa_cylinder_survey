@@ -35,6 +35,7 @@ Integración con procesos:
         "sale_management",
         "sale_stock",
         "mrp",
+        "sale_mrp",
         "hr",  #'approvals'
         "account",
         "l10n_mx_edi_landing",
@@ -62,6 +63,7 @@ Integración con procesos:
         "report/sale_order_templates.xml",
         "report/report_cut_order.xml",
         "views/apu_survey_views.xml",
+        "views/apu_manufacture_views.xml",
         "views/integration_menu.xml",
         "views/saler_view.xml",
         "views/hr_department_inherit_view.xml",
@@ -75,7 +77,10 @@ Integración con procesos:
         "views/account_move_inherit_view.xml",
         "views/stock_landed_cost_inherit_views.xml",
         "views/product_category_inherit_views.xml",
+        "views/mrp_unbuild_control_views.xml",
         "wizard/sale_temp_product_wizard_views.xml",
+        "wizard/apu_duplicate_wizard_views.xml",
+        'report/purchase_order_templates.xml',
     ],
     "assets": {
         "web.assets_backend": [
@@ -87,6 +92,7 @@ Integración con procesos:
         ],
         "web.report_assets_common": [
             "impsa_cylinder_survey/static/src/scss/report_sale_order.scss",
+            "impsa_cylinder_survey/static/src/scss/report_purchase_order.scss",
         ],
     },
     "installable": True,

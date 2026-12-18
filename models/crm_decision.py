@@ -21,17 +21,7 @@ class CrmQuotationPartner(models.TransientModel):
             }
             
         elif self.env.context.get('open_apu'):
-            return {
-                'type': 'ir.actions.act_window',
-                'name': 'Nueva APU',
-                'res_model': 'impsa.apu.survey',
-                'view_mode': 'form',
-                'target': 'current',
-                'context': {
-                    'default_lead_id': self.lead_id.id,
-                    'default_partner_id': self.lead_id.partner_id.id if self.lead_id.partner_id else False,
-                }
-            }
+            return self.lead_id._action_open_apu_wizard()
             
         return res
 
@@ -142,13 +132,6 @@ class CrmDecision(models.Model):
         # Sin nombre automático: el usuario debe capturarlo.
         pass
 
-    @api.onchange('commercial_partner_id')
-    def _onchange_commercial_partner_id(self):
-        # El core pone "Oportunidad de <empresa>"; el nombre se captura a mano.
-        sin_nombre = self.filtered(lambda lead: not lead.name)
-        super()._onchange_commercial_partner_id()
-        sin_nombre.name = False
-
     def action_set_won_rainbowman(self):
         res = self.with_context(set_won_official=True).sudo()
         result = super(CrmDecision, res).action_set_won_rainbowman()
@@ -159,7 +142,14 @@ class CrmDecision(models.Model):
         res = super(CrmDecision, self.with_context(set_won_official=True)).action_set_won()
         self.sudo().write({'final_lap': True})
         return res
-    
+
+    @api.onchange('commercial_partner_id')
+    def _onchange_commercial_partner_id(self):
+        # El core pone "Oportunidad de <empresa>"; el nombre se captura a mano.
+        sin_nombre = self.filtered(lambda lead: not lead.name)
+        super()._onchange_commercial_partner_id()
+        sin_nombre.name = False
+
     def _sync_stage_from_type(self, stage_type):
         self.ensure_one()
 
@@ -307,6 +297,22 @@ class CrmDecision(models.Model):
             }
         }
         
+    def _action_open_apu_wizard(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('APU'),
+            'res_model': 'impsa.apu.duplicate.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_mode': 'from_crm',
+                'default_crm_action': 'new',
+                'default_lead_id': self.id,
+                'default_partner_id': self.partner_id.id if self.partner_id else False,
+            }
+        }
+
     def action_open_apu(self):
         self.ensure_one()
 
@@ -316,17 +322,7 @@ class CrmDecision(models.Model):
             action['context'] = dict(self.env.context, open_apu=True)
             return action
 
-        return {
-            'type': 'ir.actions.act_window',
-            'name': 'Nueva APU',
-            'res_model': 'impsa.apu.survey',
-            'view_mode': 'form',
-            'target': 'current',
-            'context': {
-                'default_lead_id': self.id,
-                'default_partner_id': self.partner_id.id,
-            }
-        }
+        return self._action_open_apu_wizard()
         
     def action_view_apus(self):
         self.ensure_one()
