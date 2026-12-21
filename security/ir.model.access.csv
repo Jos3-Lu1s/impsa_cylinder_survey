@@ -25,3 +25,4 @@ access_impsa_sale_temp_product_wizard,impsa.sale.temp.product.wizard,model_impsa
 access_impsa_sale_temp_product_wizard_line,impsa.sale.temp.product.wizard.line,model_impsa_sale_temp_product_wizard_line,sales_team.group_sale_salesman,1,1,1,1
 access_impsa_mo_update_apu_wizard,impsa.mo.update.apu.wizard,model_impsa_mo_update_apu_wizard,base.group_user,1,1,1,1
 access_impsa_apu_duplicate_wizard,impsa.apu.duplicate.wizard,model_impsa_apu_duplicate_wizard,impsa_cylinder_survey.group_apu_user,1,1,1,1
+access_mrp_production_apu_user,mrp.production apu user (menu Manufacturas),mrp.model_mrp_production,impsa_cylinder_survey.group_apu_user,1,0,0,0
