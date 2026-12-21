@@ -33,6 +33,41 @@ class MrpProductionUnbuildControl(models.Model):
         compute='_compute_apu_info',
     )
 
+    # APU al que pertenece la orden; almacenado para poder agrupar por APU en el menú Manufacturas.
+    impsa_apu_id = fields.Many2one(
+        'impsa.apu.survey',
+        string='APU',
+        compute='_compute_impsa_apu_id',
+        compute_sudo=True,
+        store=True,
+        index=True,
+    )
+
+    impsa_survey_id = fields.Many2one(
+        'impsa.cylinder.survey',
+        string='Levantamiento',
+        related='impsa_apu_id.survey_id',
+    )
+
+    impsa_cylinder_type = fields.Selection(
+        related='impsa_apu_id.survey_id.cylinder_type',
+        string='Tipo de cilindro',
+    )
+
+    @api.depends('bom_id.apu_ids', 'origin')
+    def _compute_impsa_apu_id(self):
+        Apu = self.env['impsa.apu.survey'].sudo()
+        Sale = self.env['sale.order'].sudo()
+        for mo in self:
+            apu = mo.bom_id.sudo().apu_ids[:1]
+            if not apu and mo.origin:
+                # Órdenes capturadas a mano con la venta o el APU como origen.
+                apu = (
+                    Sale.search([('name', '=', mo.origin), ('apu_id', '!=', False)], limit=1).apu_id
+                    or Apu.search([('name', '=', mo.origin)], limit=1)
+                )
+            mo.impsa_apu_id = apu
+
     @api.depends('bom_id', 'bom_id.apu_ids', 'bom_id.is_apu_locked')
     def _compute_apu_info(self):
         for mo in self:
@@ -307,16 +342,15 @@ class SaleOrderMrpTableView(models.Model):
         return super().action_cancel()
 
     def _get_all_related_mrp_productions(self):
-        """Órdenes de fabricación asociadas por origen o por la Lista de Materiales
-        del APU de esta venta. Solo las activas: se excluyen las canceladas y las
-        desmanteladas."""
+        """Incluye las órdenes de fabricación (activas, desmanteladas y canceladas)
+        asociadas por origen o por la Lista de Materiales del APU de esta venta."""
         self.ensure_one()
         MrpProduction = self.env['mrp.production'].sudo()
         domain = [('origin', '=', self.name)]
         apu = self.sudo().apu_id
         if apu and apu._is_manufacturing_or_repair() and apu.bom_id:
             domain = ['|', ('origin', '=', self.name), ('bom_id', '=', apu.bom_id.id)]
-        return MrpProduction.search(domain).filtered(lambda m: m.impsa_mo_status == 'active')
+        return MrpProduction.search(domain)
 
     def _compute_mrp_production_ids(self):
         super()._compute_mrp_production_ids()
@@ -326,9 +360,7 @@ class SaleOrderMrpTableView(models.Model):
             apu = order.sudo().apu_id
             if not (apu and apu._is_manufacturing_or_repair()):
                 continue
-            all_mos = (
-                order.mrp_production_ids | order._get_all_related_mrp_productions()
-            ).filtered(lambda m: m.impsa_mo_status == 'active')
+            all_mos = order.mrp_production_ids | order._get_all_related_mrp_productions()
             order.mrp_production_ids = all_mos
             order.mrp_production_count = len(all_mos)
 
@@ -336,9 +368,7 @@ class SaleOrderMrpTableView(models.Model):
         self.ensure_one()
         apu = self.sudo().apu_id
         if apu and apu._is_manufacturing_or_repair():
-            all_mos = (
-                self.mrp_production_ids | self._get_all_related_mrp_productions()
-            ).filtered(lambda m: m.impsa_mo_status == 'active')
+            all_mos = self.mrp_production_ids | self._get_all_related_mrp_productions()
             if all_mos:
                 return {
                     'type': 'ir.actions.act_window',
