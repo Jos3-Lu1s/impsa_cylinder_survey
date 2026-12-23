@@ -1,5 +1,6 @@
 from odoo import models, fields, api, Command, _
 from odoo.exceptions import ValidationError
+from markupsafe import escape
 
 class ApuSurvey(models.Model):
     _name = "impsa.apu.survey"
@@ -312,6 +313,14 @@ class ApuSurvey(models.Model):
                     bom_vals['product_qty'] = qty
                 if bom_vals:
                     apu.bom_id.sudo().write(bom_vals)
+                old_no_aplica = apu.bom_id.sudo().bom_line_ids.filtered(
+                    lambda bl: bl.product_id and (bl.product_id.name or '').strip().upper() == 'NO APLICA'
+                )
+                if old_no_aplica:
+                    apu.lm_ids.filtered(lambda l: l.bom_line_id in old_no_aplica).with_context(
+                        skip_bom_sync=True
+                    ).write({'bom_line_id': False})
+                    old_no_aplica.unlink()
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -512,7 +521,7 @@ class ApuSurvey(models.Model):
         result = super().write(vals)
 
         if not self.env.context.get('skip_bom_sync') and any(
-            k in vals for k in ('apu_product_id', 'cylinder_qty_by_group', 'name', 'group_id')
+            k in vals for k in ('apu_product_id', 'cylinder_qty_by_group', 'name', 'group_id', 'state')
         ):
             self._sync_bom()
 
@@ -563,7 +572,8 @@ class ApuSurvey(models.Model):
         if not self.is_financed:
             self.porcentaje_gran_subtotal = 0.0
 
-    # 
+
+    
     def _duplicate_for_lead(self, lead, apu_product, cylinder_qty=1):
         """Crea una nueva APU en borrador copiando las líneas y márgenes de la actual,
         vinculada a la oportunidad indicada y sin arrastrar levantamiento ni cotizaciones."""
@@ -648,9 +658,106 @@ class MrpBomApuInherit(models.Model):
         compute='_compute_is_apu_locked',
     )
 
+    apu_actions_html = fields.Html(
+        string='Acciones',
+        compute='_compute_apu_actions_html',
+        sanitize=False,
+    )
+
+    @api.depends('apu_ids.lm_ids.action_id', 'apu_ids.lm_ids.obs', 'apu_ids.lm_ids.product_id')
+    def _compute_apu_actions_html(self):
+        for bom in self:
+            lines = bom.sudo().apu_ids.mapped('lm_ids').filtered(lambda l: l.action_id)
+            if not lines:
+                bom.apu_actions_html = False
+                continue
+            rows = []
+            for line in lines:
+                text = escape(line.action_id.name or '')
+                if line.obs:
+                    text = f"{text} — {escape(line.obs)}"
+                rows.append(
+                    f'<div class="px-3 py-2 border-bottom fst-italic">{text}</div>'
+                )
+            bom.apu_actions_html = (
+                '<div class="mt-3">'
+                '<div class="bg-200 fw-bold px-3 py-2 border-top border-bottom">Acciones</div>'
+                f'{"".join(rows)}'
+                '</div>'
+            )
+
     @api.depends('apu_ids', 'apu_ids.lead_id.selection_type', 'apu_ids.survey_id.lead_id.selection_type')
     def _compute_is_apu_locked(self):
         for bom in self:
             bom.is_apu_locked = any(
                 apu._is_manufacturing_or_repair() for apu in bom.sudo().apu_ids
             )
+
+
+
+class MrpBomLineApuInherit(models.Model):
+    _inherit = 'mrp.bom.line'
+
+    apu_action_id = fields.Many2one(
+        'impsa.apu.survey.actions',
+        string='Acción APU',
+        ondelete='set null',
+        copy=False,
+    )
+
+    apu_line_ids = fields.One2many(
+        'impsa.apu.survey.line',
+        'bom_line_id',
+        string='Líneas APU',
+    )
+
+    apu_component_display = fields.Text(
+        string='Componente',
+        compute='_compute_apu_component_display',
+    )
+
+    def _get_effective_apu_action(self):
+        self.ensure_one()
+        return self.apu_action_id or self.sudo().apu_line_ids[:1].action_id
+
+    def _is_no_aplica_product(self):
+        self.ensure_one()
+        return bool(self.product_id and (self.product_id.name or '').strip().upper() == 'NO APLICA')
+
+    @api.depends(
+        'product_id',
+        'apu_action_id',
+        'apu_line_ids.action_id',
+        'sequence',
+        'bom_id.bom_line_ids.apu_action_id',
+        'bom_id.bom_line_ids.sequence',
+    )
+    def _compute_apu_component_display(self):
+        first_by_line_id = {}
+        action_by_line_id = {}
+        for bom in self.mapped('bom_id'):
+            ordered = bom.bom_line_ids.sorted(key=lambda l: (l.sequence, l.id))
+            prev_action_id = None
+            for bl in ordered:
+                action = bl._get_effective_apu_action()
+                action_by_line_id[bl.id] = action
+                if bl._is_no_aplica_product():
+                    first_by_line_id[bl.id] = True
+                    prev_action_id = None
+                    continue
+                curr_action_id = action.id if action else False
+                first_by_line_id[bl.id] = bool(curr_action_id and curr_action_id != prev_action_id)
+                prev_action_id = curr_action_id
+
+        for line in self:
+            prod_name = line.product_id.display_name or ''
+            action = action_by_line_id.get(line.id) or line._get_effective_apu_action()
+            if line._is_no_aplica_product():
+                line.apu_component_display = action.name if action else ''
+            elif action:
+                if first_by_line_id.get(line.id):
+                    line.apu_component_display = f"{action.name}\n  ↳ {prod_name}"
+                else:
+                    line.apu_component_display = f"  ↳ {prod_name}"
+            else:
+                line.apu_component_display = prod_name

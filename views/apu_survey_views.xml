@@ -482,8 +482,20 @@
                      <xpath expr="//field[@name='type']" position="attributes">
                             <attribute name="readonly" add="is_apu_locked" separator=" or "/>
                      </xpath>
+                     <xpath expr="//field[@name='bom_line_ids']" position="before">
+                            <div class="bg-200 fw-bold px-3 py-2 border-top border-bottom mb-1"
+                                 invisible="not is_apu_locked">
+                                   Materiales
+                            </div>
+                     </xpath>
                      <xpath expr="//field[@name='bom_line_ids']" position="attributes">
                             <attribute name="readonly" add="is_apu_locked" separator=" or "/>
+                     </xpath>
+                     <xpath expr="//field[@name='bom_line_ids']" position="after">
+                            <field name="apu_actions_html"
+                                   nolabel="1"
+                                   readonly="1"
+                                   invisible="not is_apu_locked or not apu_actions_html"/>
                      </xpath>
               </field>
        </record>

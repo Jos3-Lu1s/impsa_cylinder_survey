@@ -59,10 +59,18 @@ async function printLabel(orderIds, notification) {
 
 // Al generar el formato de corte, además se manda a imprimir la etiqueta.
 // Devuelve false para que Odoo siga con la descarga normal del formato.
+// Solo las cotizaciones de Material de línea llevan etiqueta.
 registry.category("ir.actions.report handlers").add("impsa_cut_label", (action, options, env) => {
     const ids = action.context?.active_ids;
     if (action.report_name === CUT_REPORT && action.report_type === "qweb-pdf" && ids?.length) {
-        printLabel(ids.join(","), env.services.notification);
+        env.services.orm
+            .call("sale.order", "impsa_cut_label_order_ids", [ids])
+            .then((labelIds) => {
+                if (labelIds.length) {
+                    printLabel(labelIds.join(","), env.services.notification);
+                }
+            })
+            .catch((error) => console.error(error));
     }
     return false;
 });

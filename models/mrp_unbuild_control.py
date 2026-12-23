@@ -33,13 +33,92 @@ class MrpProductionUnbuildControl(models.Model):
         compute='_compute_apu_info',
     )
 
-    @api.depends('bom_id', 'bom_id.apu_ids', 'bom_id.is_apu_locked')
+    apu_selection_type = fields.Selection([
+        ('manufacturing', 'Fabricación'),
+        ('repair', 'Reparación'),
+        ('material', 'Material de línea'),
+    ], string='Tipo de Cilindro', compute='_compute_apu_info')
+
+    apu_actions_html = fields.Html(
+        string='Acciones',
+        related='bom_id.apu_actions_html',
+        readonly=True,
+    )
+
+    apu_action_line_ids = fields.One2many(
+        'impsa.mo.action.line',
+        'production_id',
+        string='Acciones',
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        for mo in records:
+            if mo.is_apu_mo and mo.apu_id and not mo.apu_action_line_ids:
+                action_lines = mo.apu_id.sudo().lm_ids.filtered(lambda l: l.action_id)
+                if action_lines:
+                    self.env['impsa.mo.action.line'].sudo().create([
+                        {
+                            'production_id': mo.id,
+                            'sequence': idx * 10,
+                            'action_id': line.action_id.id,
+                            'obs': line.obs or False,
+                        }
+                        for idx, line in enumerate(action_lines, start=1)
+                    ])
+        return records
+
+    # APU al que pertenece la orden; almacenado para poder agrupar por APU en el menú Manufacturas.
+    impsa_apu_id = fields.Many2one(
+        'impsa.apu.survey',
+        string='APU',
+        compute='_compute_impsa_apu_id',
+        compute_sudo=True,
+        store=True,
+        index=True,
+    )
+
+    impsa_survey_id = fields.Many2one(
+        'impsa.cylinder.survey',
+        string='Levantamiento',
+        related='impsa_apu_id.survey_id',
+    )
+
+    impsa_cylinder_type = fields.Selection(
+        related='impsa_apu_id.survey_id.cylinder_type',
+        string='Tipo de cilindro',
+    )
+
+    @api.depends('bom_id.apu_ids', 'origin')
+    def _compute_impsa_apu_id(self):
+        Apu = self.env['impsa.apu.survey'].sudo()
+        Sale = self.env['sale.order'].sudo()
+        for mo in self:
+            apu = mo.bom_id.sudo().apu_ids[:1]
+            if not apu and mo.origin:
+                # Órdenes capturadas a mano con la venta o el APU como origen.
+                apu = (
+                    Sale.search([('name', '=', mo.origin), ('apu_id', '!=', False)], limit=1).apu_id
+                    or Apu.search([('name', '=', mo.origin)], limit=1)
+                )
+            mo.impsa_apu_id = apu
+
+    @api.depends(
+        'bom_id',
+        'bom_id.apu_ids',
+        'bom_id.is_apu_locked',
+        'bom_id.apu_ids.lead_id.selection_type',
+        'bom_id.apu_ids.survey_id.lead_id.selection_type',
+    )
     def _compute_apu_info(self):
         for mo in self:
             bom = mo.sudo().bom_id
             apu = bom.apu_ids[:1] if bom and bom.apu_ids else self.env['impsa.apu.survey']
             mo.apu_id = apu.id if apu else False
             mo.is_apu_mo = bool(bom and bom.is_apu_locked)
+            lead = (apu.lead_id or (apu.survey_id and apu.survey_id.lead_id)) if apu else False
+            mo.apu_selection_type = lead.selection_type if lead else False
 
     @api.depends('qty_produced', 'unbuild_ids.state', 'unbuild_ids.product_qty', 'state')
     def _compute_unbuild_quantities(self):
@@ -293,6 +372,38 @@ class SaleOrderMrpTableView(models.Model):
                     "Cancela las órdenes de fabricación activas: %s"
                 ) % ", ".join(open_active.mapped('name')))
 
+            pending_returns = order.picking_ids.filtered(
+                lambda p: p.picking_type_code == 'incoming'
+                and p.state not in ('done', 'cancel')
+            )
+            has_delivered = bool(order.order_line.filtered(
+                lambda l: not l.display_type
+                and float_compare(
+                    l.qty_delivered, 0.0,
+                    precision_rounding=l.product_uom_id.rounding or 0.0001,
+                ) > 0
+            ))
+
+            if pending_returns or has_delivered:
+                if pending_returns:
+                    step1 = _(
+                        "1. Valida la devolución pendiente (%(returns)s) hasta que quede en 'Hecho'."
+                    ) % {'returns': ", ".join(pending_returns.mapped('name'))}
+                else:
+                    step1 = _(
+                        "1. Devuelve los productos de la entrega y valida la devolución (WH/IN) hasta que quede en 'Hecho'."
+                    )
+                step2 = _("2. %s") % "\n".join(details)
+                raise ValidationError(_(
+                    "No puedes cancelar la orden %(order)s porque ya tiene productos entregados y el APU %(apu)s tiene órdenes de fabricación activas.\n"
+                    "Sigue este orden:\n%(step1)s\n%(step2)s"
+                ) % {
+                    'order': order.name,
+                    'apu': apu.name,
+                    'step1': step1,
+                    'step2': step2,
+                })
+
             raise ValidationError(_(
                 "No puedes cancelar la orden %(order)s porque el APU %(apu)s aún tiene órdenes de fabricación activas.\n"
                 "Primero debes cancelar o desmantelar para poder editar la Lista de Materiales:\n%(details)s"
@@ -492,3 +603,86 @@ class ImpsaMoUpdateApuWizard(models.TransientModel):
         if self.unbuild_id and self.unbuild_id.state == 'draft':
             self.unbuild_id.sudo().unlink()
         return {'type': 'ir.actions.act_window_close'}
+
+
+
+class StockMoveApuComponentDisplay(models.Model):
+    _inherit = 'stock.move'
+
+    apu_component_display = fields.Text(
+        string='Producto',
+        compute='_compute_apu_component_display',
+    )
+
+    @api.depends(
+        'product_id',
+        'bom_line_id',
+        'bom_line_id.apu_action_id',
+        'bom_line_id.apu_line_ids.action_id',
+        'sequence',
+        'raw_material_production_id.move_raw_ids.bom_line_id',
+        'raw_material_production_id.move_raw_ids.sequence',
+    )
+    def _compute_apu_component_display(self):
+        first_by_move_id = {}
+        action_by_move_id = {}
+        for mo in self.mapped('raw_material_production_id'):
+            ordered = mo.move_raw_ids.sorted(
+                key=lambda m: (
+                    1 if (m.product_id and (m.product_id.name or '').strip().upper() == 'NO APLICA') else 0,
+                    m.sequence,
+                    m.bom_line_id.sequence if m.bom_line_id else 0,
+                    m.id,
+                )
+            )
+            prev_action_id = None
+            for mv in ordered:
+                action = mv.bom_line_id._get_effective_apu_action() if mv.bom_line_id else False
+                action_by_move_id[mv.id] = action
+                is_no_aplica = bool(mv.product_id and (mv.product_id.name or '').strip().upper() == 'NO APLICA')
+                if is_no_aplica:
+                    first_by_move_id[mv.id] = True
+                    prev_action_id = None
+                    continue
+                curr_action_id = action.id if action else False
+                first_by_move_id[mv.id] = bool(curr_action_id and curr_action_id != prev_action_id)
+                prev_action_id = curr_action_id
+
+        for move in self:
+            prod_name = move.product_id.display_name or ''
+            action = action_by_move_id.get(move.id)
+            if action is None and move.bom_line_id:
+                action = move.bom_line_id._get_effective_apu_action()
+            is_no_aplica = bool(move.product_id and (move.product_id.name or '').strip().upper() == 'NO APLICA')
+            if is_no_aplica:
+                move.apu_component_display = action.name if action else ''
+            elif action:
+                if first_by_move_id.get(move.id):
+                    move.apu_component_display = f"{action.name}\n  ↳ {prod_name}"
+                else:
+                    move.apu_component_display = f"  ↳ {prod_name}"
+            else:
+                move.apu_component_display = prod_name
+
+
+
+class ImpsaMoActionLine(models.Model):
+    _name = 'impsa.mo.action.line'
+    _description = 'Acciones de la Orden de Fabricación'
+    _order = 'sequence, id'
+
+    production_id = fields.Many2one(
+        'mrp.production',
+        string='Orden de Fabricación',
+        required=True,
+        ondelete='cascade',
+        index=True,
+    )
+    sequence = fields.Integer(default=10)
+    action_id = fields.Many2one(
+        'impsa.apu.survey.actions',
+        string='Acción',
+        required=True,
+        ondelete='restrict',
+    )
+    obs = fields.Char(string='Observaciones')

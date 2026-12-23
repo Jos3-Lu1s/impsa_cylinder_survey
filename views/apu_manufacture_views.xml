@@ -1,40 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <record id="view_impsa_apu_manufacture_list" model="ir.ui.view">
-        <field name="name">impsa.apu.survey.manufacture.list</field>
-        <field name="model">impsa.apu.survey</field>
-        <!-- Prioridad baja: no debe reemplazar la lista normal de APU -->
+    <!-- Menú Manufacturas: órdenes de fabricación agrupadas por APU (cada APU se despliega
+         con sus órdenes). Solo APU de Fabricación. -->
+    <record id="view_impsa_mrp_manufacture_list" model="ir.ui.view">
+        <field name="name">impsa.mrp.production.manufacture.list</field>
+        <field name="model">mrp.production</field>
+        <!-- Prioridad baja: no debe reemplazar la lista normal de órdenes -->
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <list string="Manufacturas" create="0" decoration-muted="state == 'cancel'">
-                <field name="manufacturing_order_ref" decoration-bf="1"/>
-                <field name="partner_id" widget="many2one_avatar"/>
-                <field name="apu_product_id"/>
-                <field name="lead_id"/>
-                <field name="date"/>
-                <field name="currency_id" column_invisible="1"/>
-                <field name="gran_total_lm"/>
-                <field name="state" string="Estado APU" widget="badge"
-                       decoration-warning="state == 'draft'"
-                       decoration-success="state == 'confirmed'"
+            <list string="Manufacturas" create="0" default_group_by="impsa_apu_id"
+                  decoration-muted="state == 'cancel'">
+                <field name="name" decoration-bf="1"/>
+                <field name="product_id"/>
+                <field name="impsa_cylinder_type"/>
+                <field name="impsa_survey_id"/>
+                <field name="product_qty"/>
+                <field name="impsa_apu_id" column_invisible="1"/>
+                <field name="state" widget="badge"
+                       decoration-info="state in ('draft', 'confirmed')"
+                       decoration-warning="state in ('progress', 'to_close')"
+                       decoration-success="state == 'done'"
                        decoration-danger="state == 'cancel'"/>
+                <field name="impsa_mo_status" widget="badge"
+                       decoration-success="impsa_mo_status == 'active'"
+                       decoration-warning="impsa_mo_status == 'unbuilt'"
+                       decoration-danger="impsa_mo_status == 'cancel'"/>
             </list>
         </field>
     </record>
 
     <record id="action_impsa_apu_manufacture" model="ir.actions.act_window">
         <field name="name">Manufacturas</field>
-        <field name="res_model">impsa.apu.survey</field>
+        <field name="res_model">mrp.production</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">[('lead_id.selection_type', '=', 'manufacturing')]</field>
+        <field name="domain">[('impsa_apu_id.lead_id.selection_type', '=', 'manufacturing')]</field>
         <field name="context">{'create': False}</field>
-        <field name="search_view_id" ref="view_impsa_apu_survey_search"/>
+        <!-- Vacía el buscador de APU que quedó guardado de la versión anterior -->
+        <field name="search_view_id" eval="False"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No hay manufacturas todavía
             </p>
             <p>
-                Aquí aparecen los APU de las oportunidades de tipo Fabricación.
+                Aquí aparecen las órdenes de fabricación de los APU de tipo Fabricación,
+                agrupadas por APU.
             </p>
         </field>
     </record>
@@ -42,7 +51,7 @@
     <record id="action_impsa_apu_manufacture_list_view" model="ir.actions.act_window.view">
         <field name="sequence">1</field>
         <field name="view_mode">list</field>
-        <field name="view_id" ref="view_impsa_apu_manufacture_list"/>
+        <field name="view_id" ref="view_impsa_mrp_manufacture_list"/>
         <field name="act_window_id" ref="action_impsa_apu_manufacture"/>
     </record>
 </odoo>
