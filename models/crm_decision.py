@@ -150,6 +150,24 @@ class CrmDecision(models.Model):
         super()._onchange_commercial_partner_id()
         sin_nombre.name = False
 
+    def _has_confirmed_sale(self):
+        """True si hay una venta confirmada ligada directamente o por su APU."""
+        self.ensure_one()
+        # Misma prioridad que write() de sale.order: oportunidad, APU, levantamiento.
+        # sudo: apu_id y los levantamientos están restringidos por grupo
+        return bool(self.env['sale.order'].sudo().search_count([
+            ('state', '=', 'sale'),
+            '|',
+                ('opportunity_id', '=', self.id),
+                '&',
+                    ('opportunity_id', '=', False),
+                    '|',
+                        ('apu_id.lead_id', '=', self.id),
+                        '&',
+                            ('apu_id.lead_id', '=', False),
+                            ('apu_id.survey_id.lead_id', '=', self.id),
+        ], limit=1))
+
     def _sync_stage_from_type(self, stage_type):
         self.ensure_one()
 
@@ -158,13 +176,19 @@ class CrmDecision(models.Model):
                 self.action_set_won_rainbowman()
             return
 
+        # Una venta confirmada mantiene la oportunidad en Ganado.
+        if self.stage_id.is_won and self._has_confirmed_sale():
+            return
+
         etapa = self.env['crm.stage'].search([
             ('stage_type', '=', stage_type)
         ], limit=1)
 
         if etapa and etapa.id != self.stage_id.id:
+            # Al salir de Ganado se desbloquea para poder ganarse de nuevo.
             self.sudo().with_context(sync_from_survey=True).write({
-                'stage_id': etapa.id
+                'stage_id': etapa.id,
+                'final_lap': False,
             })
     
     def write(self, vals):
