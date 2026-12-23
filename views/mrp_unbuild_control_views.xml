@@ -15,6 +15,33 @@
             <xpath expr="//button[@name='action_start']" position="attributes">
                 <attribute name="invisible" add="is_apu_mo" separator=" or "/>
             </xpath>
+            <xpath expr="//field[@name='move_raw_ids']" position="before">
+                <div class="bg-200 fw-bold px-3 py-2 border-top border-bottom mb-1"
+                     invisible="not is_apu_mo">
+                    Materiales
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='move_raw_ids']//field[@name='product_id']" position="attributes">
+                <attribute name="domain">parent.is_apu_mo and [('id', '!=', parent.product_id), ('type', '=', 'consu'), ('categ_id.name', 'not in', ['FABRICACION Y REPARACION', 'Acciones', 'ACCIONES']), ('name', 'not ilike', 'NO APLICA')] or [('id', '!=', parent.product_id), ('type', '=', 'consu')]</attribute>
+            </xpath>
+            <xpath expr="//field[@name='move_raw_ids']//button[@name='action_add_from_catalog_raw']" position="attributes">
+                <attribute name="invisible" add="parent.is_apu_mo" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='move_raw_ids']" position="after">
+                <div class="bg-200 fw-bold px-3 py-2 border-top border-bottom mt-3 mb-1"
+                     invisible="not is_apu_mo">
+                    Acciones
+                </div>
+                <field name="apu_action_line_ids"
+                       nolabel="1"
+                       invisible="not is_apu_mo"
+                       readonly="state in ('done', 'cancel')">
+                    <list editable="bottom">
+                        <field name="action_id" string="Acción"/>
+                        <field name="obs" string="Observaciones" optional="show"/>
+                    </list>
+                </field>
+            </xpath>
         </field>
     </record>
 

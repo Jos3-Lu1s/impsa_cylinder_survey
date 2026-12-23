@@ -39,6 +39,36 @@ class MrpProductionUnbuildControl(models.Model):
         ('material', 'Material de línea'),
     ], string='Tipo de Cilindro', compute='_compute_apu_info')
 
+    apu_actions_html = fields.Html(
+        string='Acciones',
+        related='bom_id.apu_actions_html',
+        readonly=True,
+    )
+
+    apu_action_line_ids = fields.One2many(
+        'impsa.mo.action.line',
+        'production_id',
+        string='Acciones',
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        for mo in records:
+            if mo.is_apu_mo and mo.apu_id and not mo.apu_action_line_ids:
+                action_lines = mo.apu_id.sudo().lm_ids.filtered(lambda l: l.action_id)
+                if action_lines:
+                    self.env['impsa.mo.action.line'].sudo().create([
+                        {
+                            'production_id': mo.id,
+                            'sequence': idx * 10,
+                            'action_id': line.action_id.id,
+                            'obs': line.obs or False,
+                        }
+                        for idx, line in enumerate(action_lines, start=1)
+                    ])
+        return records
+
     # APU al que pertenece la orden; almacenado para poder agrupar por APU en el menú Manufacturas.
     impsa_apu_id = fields.Many2one(
         'impsa.apu.survey',
@@ -573,3 +603,86 @@ class ImpsaMoUpdateApuWizard(models.TransientModel):
         if self.unbuild_id and self.unbuild_id.state == 'draft':
             self.unbuild_id.sudo().unlink()
         return {'type': 'ir.actions.act_window_close'}
+
+
+
+class StockMoveApuComponentDisplay(models.Model):
+    _inherit = 'stock.move'
+
+    apu_component_display = fields.Text(
+        string='Producto',
+        compute='_compute_apu_component_display',
+    )
+
+    @api.depends(
+        'product_id',
+        'bom_line_id',
+        'bom_line_id.apu_action_id',
+        'bom_line_id.apu_line_ids.action_id',
+        'sequence',
+        'raw_material_production_id.move_raw_ids.bom_line_id',
+        'raw_material_production_id.move_raw_ids.sequence',
+    )
+    def _compute_apu_component_display(self):
+        first_by_move_id = {}
+        action_by_move_id = {}
+        for mo in self.mapped('raw_material_production_id'):
+            ordered = mo.move_raw_ids.sorted(
+                key=lambda m: (
+                    1 if (m.product_id and (m.product_id.name or '').strip().upper() == 'NO APLICA') else 0,
+                    m.sequence,
+                    m.bom_line_id.sequence if m.bom_line_id else 0,
+                    m.id,
+                )
+            )
+            prev_action_id = None
+            for mv in ordered:
+                action = mv.bom_line_id._get_effective_apu_action() if mv.bom_line_id else False
+                action_by_move_id[mv.id] = action
+                is_no_aplica = bool(mv.product_id and (mv.product_id.name or '').strip().upper() == 'NO APLICA')
+                if is_no_aplica:
+                    first_by_move_id[mv.id] = True
+                    prev_action_id = None
+                    continue
+                curr_action_id = action.id if action else False
+                first_by_move_id[mv.id] = bool(curr_action_id and curr_action_id != prev_action_id)
+                prev_action_id = curr_action_id
+
+        for move in self:
+            prod_name = move.product_id.display_name or ''
+            action = action_by_move_id.get(move.id)
+            if action is None and move.bom_line_id:
+                action = move.bom_line_id._get_effective_apu_action()
+            is_no_aplica = bool(move.product_id and (move.product_id.name or '').strip().upper() == 'NO APLICA')
+            if is_no_aplica:
+                move.apu_component_display = action.name if action else ''
+            elif action:
+                if first_by_move_id.get(move.id):
+                    move.apu_component_display = f"{action.name}\n  ↳ {prod_name}"
+                else:
+                    move.apu_component_display = f"  ↳ {prod_name}"
+            else:
+                move.apu_component_display = prod_name
+
+
+
+class ImpsaMoActionLine(models.Model):
+    _name = 'impsa.mo.action.line'
+    _description = 'Acciones de la Orden de Fabricación'
+    _order = 'sequence, id'
+
+    production_id = fields.Many2one(
+        'mrp.production',
+        string='Orden de Fabricación',
+        required=True,
+        ondelete='cascade',
+        index=True,
+    )
+    sequence = fields.Integer(default=10)
+    action_id = fields.Many2one(
+        'impsa.apu.survey.actions',
+        string='Acción',
+        required=True,
+        ondelete='restrict',
+    )
+    obs = fields.Char(string='Observaciones')

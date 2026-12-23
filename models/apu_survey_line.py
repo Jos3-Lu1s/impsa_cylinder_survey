@@ -8,7 +8,7 @@ class SaleOrderLM(models.Model):
     #CAMPOS RELACIONALES#
     currency_id = fields.Many2one("res.currency",string="Moneda",default=lambda self: self.env.company.currency_id)
     apu_id = fields.Many2one('impsa.apu.survey',string='Cotización',ondelete='cascade')
-    product_id=fields.Many2one('product.template',string='Material', domain=[('categ_id.name', '!=', 'FABRICACION Y REPARACION')])
+    product_id=fields.Many2one('product.template',string='Material', domain=[('categ_id.name', 'not in', ['FABRICACION Y REPARACION', 'Acciones', 'ACCIONES'])])
 
     #CAMPOS DEL COTIZADOR DE MATERIALES#
     mo_hrs_lm = fields.Float(string="Tiempo MO",digits=(16, 2))
@@ -95,6 +95,8 @@ class SaleOrderLM(models.Model):
                 continue
 
             product_variant = line.product_id.product_variant_id if line.product_id else False
+            if product_variant and (line.product_id.name or '').strip().upper() == 'NO APLICA':
+                product_variant = False
             if not product_variant:
                 if line.bom_line_id:
                     old_bom_line = line.bom_line_id
@@ -108,12 +110,29 @@ class SaleOrderLM(models.Model):
                 'product_id': product_variant.id,
                 'product_qty': line.cantidad_lm,
                 'product_uom_id': uom.id,
+                'apu_action_id': line.action_id.id if line.action_id else False,
             }
             if line.bom_line_id:
                 line.bom_line_id.sudo().write(vals_bom_line)
             else:
                 bom_line = self.env['mrp.bom.line'].sudo().create(vals_bom_line)
                 line.with_context(skip_bom_sync=True).write({'bom_line_id': bom_line.id})
+
+        # Reordenar líneas de la LdM por Acción para agrupar visualmente sin repetir el título
+        boms_to_order = self.mapped('apu_id.bom_id').filtered(lambda b: b.is_apu_locked)
+        for bom in boms_to_order:
+            ordered = bom.bom_line_ids.sudo().sorted(
+                key=lambda bl: (
+                    1 if bl._is_no_aplica_product() else 0,
+                    0 if bl._get_effective_apu_action() else 1,
+                    (bl._get_effective_apu_action().name or '').lower() if bl._get_effective_apu_action() else '',
+                    bl.id,
+                )
+            )
+            for idx, bl in enumerate(ordered, start=1):
+                new_seq = idx * 10
+                if bl.sequence != new_seq:
+                    bl.write({'sequence': new_seq})
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -150,7 +169,7 @@ class SaleOrderLM(models.Model):
                         line.operational_line_id.with_context(skip_apu_sync=True).write(vals_to_sync)
 
         if not self.env.context.get('skip_bom_sync') and any(
-            k in vals for k in ('product_id', 'cantidad_lm', 'unidad_lm', 'apu_id')
+            k in vals for k in ('product_id', 'cantidad_lm', 'unidad_lm', 'apu_id', 'action_id')
         ):
             self._sync_bom_line()
 
