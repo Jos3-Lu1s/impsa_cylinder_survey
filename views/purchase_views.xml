@@ -10,7 +10,9 @@
 
                         <field name="cylinder_survey_count" widget="statinfo" string="Levantamientos"/>
                     </button>
-
+                    <button name="action_view_apu" type="object" class="oe_stat_button" icon="fa-calculator" invisible="apu_count == 0" groups="impsa_cylinder_survey.group_apu_user">
+                        <field name="apu_count" widget="statinfo" string="APU"/>
+                    </button>
                 </xpath>
 
                   <!--
@@ -33,13 +35,13 @@
 
                 <!-- Solo se agrega este bloque debajo de Moneda -->
                 <xpath expr="//field[@name='currency_id']" position="after">
-                    <field name="survey_id"
-                           string="Orden de Trabajo"
+                    <field name="apu_id"
+                           string="APU / Orden de Fabricación"
                            placeholder="Selecciona una referencia..."
-                           domain="[('state', '=', 'confirmed')]"
+                           domain="[('state', '=', 'confirmed'), ('has_closed_mo', '=', False)]"
+                           context="{'display_apu_with_mo': True}"
                            readonly="state not in ('draft', 'sent')"
-                           options="{'no_create': True, 'no_open': False}"
-                           groups="impsa_cylinder_survey.group_cylinder_survey_user"/>
+                           options="{'no_create': True, 'no_open': True}"/>
                 </xpath>
 
 

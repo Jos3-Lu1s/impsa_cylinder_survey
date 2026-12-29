@@ -1,6 +1,6 @@
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
-from odoo.tools.float_utils import float_compare
+from odoo.tools.float_utils import float_compare, float_is_zero
 
 
 class MrpProductionUnbuildControl(models.Model):
@@ -221,6 +221,130 @@ class MrpProductionUnbuildControl(models.Model):
             'res_id': wizard.id,
             'target': 'new',
         }
+
+    @staticmethod
+    def _get_stock_record_uom(record, product):
+        for fname in ('product_uom_id', 'product_uom', 'uom_id'):
+            if fname in record._fields and record[fname]:
+                return record[fname]
+        return product.uom_id
+
+    @staticmethod
+    def _convert_to_product_uom(qty, uom, product):
+        if not uom or uom == product.uom_id:
+            return qty
+        return uom._compute_quantity(qty, product.uom_id, rounding_method='HALF-UP')
+
+    def _get_on_hand_qty_in_location(self, product, location, lot=False):
+        domain = [
+            ('product_id', '=', product.id),
+            ('location_id', 'child_of', location.id),
+            ('location_id.usage', '=', 'internal'),
+        ]
+        if lot:
+            domain.append(('lot_id', '=', lot.id))
+        quants = self.env['stock.quant'].sudo().search(domain)
+        return sum(quants.mapped('quantity'))
+
+    def _check_raw_materials_stock_availability(self, include_unpicked=False):
+        """Impide cerrar/producir la Orden de Fabricación si la cantidad a consumir
+        de algún material almacenable supera la existencia física real en almacén
+        (evitando dejar inventario en números negativos)."""
+        required_by_key = {}
+
+        for mo in self:
+            if mo.state in ('done', 'cancel'):
+                continue
+            mo_rounding = mo.product_uom_id.rounding or 0.0001
+            qty_producing = mo.qty_producing if 'qty_producing' in mo._fields else 0.0
+            producing_zero = float_is_zero(qty_producing, precision_rounding=mo_rounding)
+
+            raw_moves = mo.move_raw_ids.filtered(
+                lambda m: m.state not in ('done', 'cancel')
+                and not ('scrapped' in m._fields and m.scrapped)
+                and not (
+                    m.location_dest_id
+                    and 'scrap_location' in m.location_dest_id._fields
+                    and m.location_dest_id.scrap_location
+                )
+            )
+            for move in raw_moves:
+                product = move.product_id
+                if not product:
+                    continue
+                is_storable = (
+                    product.is_storable
+                    if 'is_storable' in product._fields
+                    else product.type == 'product'
+                )
+                if not is_storable:
+                    continue
+                prod_rounding = product.uom_id.rounding or 0.0001
+                is_picked = move.picked if 'picked' in move._fields else True
+
+                if is_picked:
+                    if move.move_line_ids:
+                        for ml in move.move_line_ids:
+                            loc = ml.location_id or move.location_id
+                            if not loc or loc.usage != 'internal':
+                                continue
+                            ml_uom = self._get_stock_record_uom(ml, product)
+                            qty_base = self._convert_to_product_uom(ml.quantity, ml_uom, product)
+                            if float_compare(qty_base, 0.0, precision_rounding=prod_rounding) > 0:
+                                key = (product, loc, ml.lot_id or False)
+                                required_by_key[key] = required_by_key.get(key, 0.0) + qty_base
+                    else:
+                        loc = move.location_id
+                        if loc and loc.usage == 'internal':
+                            mv_uom = self._get_stock_record_uom(move, product)
+                            qty_base = self._convert_to_product_uom(move.quantity, mv_uom, product)
+                            if float_compare(qty_base, 0.0, precision_rounding=prod_rounding) > 0:
+                                key = (product, loc, False)
+                                required_by_key[key] = required_by_key.get(key, 0.0) + qty_base
+                elif include_unpicked and producing_zero:
+                    loc = move.location_id
+                    if loc and loc.usage == 'internal':
+                        mv_uom = self._get_stock_record_uom(move, product)
+                        qty_base = self._convert_to_product_uom(move.product_uom_qty, mv_uom, product)
+                        if float_compare(qty_base, 0.0, precision_rounding=prod_rounding) > 0:
+                            key = (product, loc, False)
+                            required_by_key[key] = required_by_key.get(key, 0.0) + qty_base
+
+        shortages = []
+        for (product, location, lot), req_qty in required_by_key.items():
+            rounding = product.uom_id.rounding or 0.0001
+            on_hand = self._get_on_hand_qty_in_location(product, location, lot=lot)
+            available_non_neg = max(on_hand, 0.0)
+            if float_compare(req_qty, available_non_neg, precision_rounding=rounding) > 0:
+                missing = req_qty - available_non_neg
+                uom_name = product.uom_id.name or ''
+                lot_label = _(" (Lote/Serie: %s)") % lot.name if lot else ""
+                shortages.append(_(
+                    "• %(product)s%(lot)s en %(location)s: se intenta consumir %(req).2f %(uom)s, "
+                    "pero solo hay %(avail).2f %(uom)s en existencia (faltan %(missing).2f %(uom)s)."
+                ) % {
+                    'product': product.display_name,
+                    'lot': lot_label,
+                    'location': location.display_name,
+                    'req': req_qty,
+                    'avail': on_hand,
+                    'missing': missing,
+                    'uom': uom_name,
+                })
+
+        if shortages:
+            raise ValidationError(_(
+                "No se puede registrar la producción porque no hay suficiente stock disponible "
+                "para los siguientes materiales:\n\n%s"
+            ) % "\n".join(shortages))
+
+    def button_mark_done(self):
+        self._check_raw_materials_stock_availability(include_unpicked=True)
+        return super().button_mark_done()
+
+    def _post_inventory(self, *args, **kwargs):
+        self._check_raw_materials_stock_availability(include_unpicked=False)
+        return super()._post_inventory(*args, **kwargs)
 
     def action_cancel(self):
         res = super().action_cancel()
