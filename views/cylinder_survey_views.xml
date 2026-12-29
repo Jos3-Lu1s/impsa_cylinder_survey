@@ -654,7 +654,7 @@
     </record>
 
     <record id="action_impsa_cylinder_survey_all" model="ir.actions.act_window">
-        <field name="name">Todos los Registros</field>
+        <field name="name">Todos los levantamientos</field>
         <field name="res_model">impsa.cylinder.survey</field>
         <field name="view_mode">list,kanban,graph,form</field>
         <field name="help" type="html">

@@ -11,6 +11,19 @@ class ApuSurvey(models.Model):
         string="Referencia", required=True, copy=False, readonly=True, default="Nuevo"
     )
 
+    @api.depends('name', 'lead_id.selection_type')
+    @api.depends_context('impsa_show_type')
+    def _compute_display_name(self):
+        super()._compute_display_name()
+        # En Órdenes de Trabajo el tipo se ve sin desplegar el grupo del APU.
+        if not self.env.context.get('impsa_show_type'):
+            return
+        tipos = dict(self.env['crm.lead']._fields['selection_type']._description_selection(self.env))
+        for apu in self:
+            tipo = tipos.get(apu.sudo().lead_id.selection_type)
+            if tipo:
+                apu.display_name = f"{apu.display_name} - {tipo}"
+
     partner_id = fields.Many2one(
         "res.partner", string="Cliente", required=True, tracking=True, ondelete='restrict', context={'search_by_ref': True}, index=True
     )

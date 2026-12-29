@@ -27,6 +27,8 @@
         <field name="print_report_name">'Formato corte - %s' % object.name</field>
         <field name="binding_model_id" ref="sale.model_sale_order"/>
         <field name="binding_type">report</field>
+        <!-- Solo se ofrece en cotizaciones cuya oportunidad es de Material de línea -->
+        <field name="domain">[('opportunity_id.selection_type', '=', 'material')]</field>
     </record>
 
     <!-- Hoja de 10.0 cm x 7.6 cm, sin márgenes y a escala real (Zebra GC420t). -->

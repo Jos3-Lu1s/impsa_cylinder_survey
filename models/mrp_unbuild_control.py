@@ -85,6 +85,18 @@ class MrpProductionUnbuildControl(models.Model):
         related='impsa_apu_id.survey_id',
     )
 
+    # Texto para la lista: las fabricaciones no llevan levantamiento.
+    impsa_survey_label = fields.Char(
+        string='Levantamiento',
+        compute='_compute_impsa_survey_label',
+        compute_sudo=True,
+    )
+
+    @api.depends('impsa_apu_id.survey_id')
+    def _compute_impsa_survey_label(self):
+        for mo in self:
+            mo.impsa_survey_label = mo.impsa_apu_id.survey_id.display_name or 'N/A'
+
     impsa_cylinder_type = fields.Selection(
         related='impsa_apu_id.lead_id.selection_type',
         string='Tipo de cilindro',
