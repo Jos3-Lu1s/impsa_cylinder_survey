@@ -50,7 +50,7 @@ class MrpProductionUnbuildControl(models.Model):
     )
 
     impsa_cylinder_type = fields.Selection(
-        related='impsa_apu_id.survey_id.cylinder_type',
+        related='impsa_apu_id.lead_id.selection_type',
         string='Tipo de cilindro',
     )
 

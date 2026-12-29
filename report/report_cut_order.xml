@@ -18,9 +18,8 @@
                         </div>
 
                         <div style="margin-bottom: 4px;">
-                            <t t-set="folios" t-value="o.order_line.move_ids.picking_id.filtered(lambda p: p.state != 'cancel' and p.x_folio).mapped('x_folio')"/>
-                            <strong>Folio cotización:</strong>
-                            <span t-out="', '.join(folios)"/>
+                            <strong>Cotización:</strong>
+                            <span t-field="o.name"/>
                         </div>
 
                         <div style="margin-bottom: 8px;">
@@ -81,9 +80,8 @@
                                     <span style="float: left; width: 22%; text-align: right;" t-field="o.date_order" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/>
                                 </div>
                                 <div style="margin-bottom: 2px;">
-                                    <t t-set="folios" t-value="o.order_line.move_ids.picking_id.filtered(lambda p: p.state != 'cancel' and p.x_folio).mapped('x_folio')"/>
-                                    <strong>Folio cotización:</strong>
-                                    <span t-out="', '.join(folios)"/>
+                                    <strong>Cotización:</strong>
+                                    <span t-field="o.name"/>
                                 </div>
                                 <div style="margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <strong>Cliente:</strong>

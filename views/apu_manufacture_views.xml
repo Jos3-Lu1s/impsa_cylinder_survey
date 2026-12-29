@@ -21,10 +21,6 @@
                        decoration-warning="state in ('progress', 'to_close')"
                        decoration-success="state == 'done'"
                        decoration-danger="state == 'cancel'"/>
-                <field name="impsa_mo_status" widget="badge"
-                       decoration-success="impsa_mo_status == 'active'"
-                       decoration-warning="impsa_mo_status == 'unbuilt'"
-                       decoration-danger="impsa_mo_status == 'cancel'"/>
             </list>
         </field>
     </record>
