@@ -154,7 +154,9 @@ class CrmDecision(models.Model):
         self.ensure_one()
 
         if stage_type == 'won':
-            if not self.final_lap:
+            if not self.stage_id.is_won:
+                # Puede quedar marcada como terminada si ya había regresado de Ganado
+                self.sudo().final_lap = False
                 self.action_set_won_rainbowman()
             return
 
@@ -164,7 +166,8 @@ class CrmDecision(models.Model):
 
         if etapa and etapa.id != self.stage_id.id:
             self.sudo().with_context(sync_from_survey=True).write({
-                'stage_id': etapa.id
+                'stage_id': etapa.id,
+                'final_lap': False,
             })
     
     def write(self, vals):

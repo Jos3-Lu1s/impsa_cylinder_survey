@@ -202,6 +202,7 @@
                 
                 <field name="name" decoration-bf="1" readonly="1" />
                 <field name="date" options="{'numeric': true}" readonly="1" />
+                <field name="work_order_date" optional="show" options="{'numeric': true}" />
                 <field name="partner_id" widget="many2one_avatar" readonly="1" />
                 
                 <field name="cylinder_to" optional="show" string="Cilindro Base" readonly="1"/>

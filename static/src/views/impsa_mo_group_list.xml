@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Renglón de grupo con Tipo de cilindro y Levantamiento del APU -->
+    <t t-name="impsa_cylinder_survey.MoGroupRow" t-inherit="web.ListRenderer.GroupRow" t-inherit-mode="primary">
+        <xpath expr="//th[1]" position="after">
+            <td t-foreach="getImpsaColumns(group)" t-as="impsaColumn" t-key="impsaColumn.id">
+                <span class="fw-bold" t-esc="getImpsaValue(group, impsaColumn)"/>
+            </td>
+        </xpath>
+    </t>
+
+</templates>

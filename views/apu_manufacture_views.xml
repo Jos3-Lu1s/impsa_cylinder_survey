@@ -8,7 +8,7 @@
         <!-- Prioridad baja: no debe reemplazar la lista normal de órdenes -->
         <field name="priority">99</field>
         <field name="arch" type="xml">
-            <list string="Órdenes de Trabajo" create="0" group_create="0" default_group_by="impsa_apu_id"
+            <list string="Órdenes de Trabajo" js_class="impsa_mo_group_list" create="0" group_create="0" default_group_by="impsa_apu_id"
                   decoration-muted="state == 'cancel'">
                 <field name="name" decoration-bf="1"/>
                 <field name="product_id"/>
@@ -30,7 +30,7 @@
         <field name="res_model">mrp.production</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('impsa_apu_id.lead_id.selection_type', 'in', ['manufacturing', 'repair'])]</field>
-        <field name="context">{'create': False, 'impsa_show_type': True}</field>
+        <field name="context">{'create': False}</field>
         <!-- Vacía el buscador de APU que quedó guardado de la versión anterior -->
         <field name="search_view_id" eval="False"/>
         <field name="help" type="html">

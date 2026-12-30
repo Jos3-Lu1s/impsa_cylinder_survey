@@ -124,6 +124,7 @@ class CylinderSurvey(models.Model):
     date = fields.Date(string="Fecha", default=fields.Date.context_today, index=True, required=True, tracking=True)
     description = fields.Text(string="Descripción")
     
+    work_order_date = fields.Date(string="Fecha Orden de Trabajo", readonly=True, copy=False)
     date_delivery = fields.Date(string="Fecha de Entrega", tracking=True)
     authorization = fields.Char(string="Autorizado por", tracking=True, copy=False)
     # Fecha comprometida con el cliente (distinta de date_delivery, que es la de proveedores)
@@ -1085,6 +1086,10 @@ class CylinderSurvey(models.Model):
     def write(self, vals):
         result = super().write(vals)
     
+        # Fecha en que el levantamiento se volvió Orden de Trabajo
+        if vals.get('state') == 'confirmed':
+            self.filtered(lambda s: not s.work_order_date).work_order_date = fields.Date.context_today(self)
+
         if 'state' not in vals:
             return result
     
