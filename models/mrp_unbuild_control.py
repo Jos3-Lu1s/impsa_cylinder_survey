@@ -1,3 +1,6 @@
+import copy
+from lxml import etree
+
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 from odoo.tools.float_utils import float_compare, float_is_zero
@@ -110,13 +113,14 @@ class MrpProductionUnbuildControl(models.Model):
         'bom_id.is_apu_locked',
         'bom_id.apu_ids.lead_id.selection_type',
         'bom_id.apu_ids.survey_id.lead_id.selection_type',
+        'impsa_apu_id',
     )
     def _compute_apu_info(self):
         for mo in self:
             bom = mo.sudo().bom_id
-            apu = bom.apu_ids[:1] if bom and bom.apu_ids else self.env['impsa.apu.survey']
+            apu = (bom.apu_ids[:1] if bom and bom.apu_ids else self.env['impsa.apu.survey']) or mo.sudo().impsa_apu_id
             mo.apu_id = apu.id if apu else False
-            mo.is_apu_mo = bool(bom and bom.is_apu_locked)
+            mo.is_apu_mo = bool((bom and bom.is_apu_locked) or (apu and apu._is_manufacturing_or_repair()))
             lead = (apu.lead_id or (apu.survey_id and apu.survey_id.lead_id)) if apu else False
             mo.apu_selection_type = lead.selection_type if lead else False
 
@@ -338,11 +342,221 @@ class MrpProductionUnbuildControl(models.Model):
                 "para los siguientes materiales:\n\n%s"
             ) % "\n".join(shortages))
 
+    def _get_linked_apu(self):
+        self.ensure_one()
+        if self.is_apu_mo or self.apu_id or self.impsa_apu_id:
+            return self.apu_id or self.impsa_apu_id
+        return self.env['impsa.apu.survey']
+
+    @staticmethod
+    def _is_whole_number(value):
+        return abs((value or 0.0) - round(value or 0.0)) <= 1e-6
+
+    @api.model
+    def _get_view(self, view_id=None, view_type='form', **options):
+        arch, view = super()._get_view(view_id, view_type, **options)
+        if view_type == 'form':
+            change_qty_action = self.env.ref(
+                'mrp.action_change_production_qty', raise_if_not_found=False
+            )
+            change_qty_action_id = str(change_qty_action.id) if change_qty_action else None
+
+            # 1. Neutralizar cualquier botón/enlace que abra el modal "Cambiar cantidad por producir"
+            #    (en arch %(mrp.action_change_production_qty)d ya viene resuelto a su ID numérico).
+            for btn in list(arch.xpath("//button | //a[@type]")):
+                if btn.xpath("ancestor::field"):
+                    continue
+                btn_name = (btn.get('name') or '').strip()
+                inner_fields = btn.xpath(".//field[@name='product_qty']")
+                is_change_qty_btn = (
+                    bool(inner_fields)
+                    or 'change_production_qty' in btn_name
+                    or 'update_quantity' in btn_name
+                    or (change_qty_action_id and btn_name == change_qty_action_id)
+                )
+                if not is_change_qty_btn:
+                    continue
+                existing_inv = (btn.get('invisible') or '').strip()
+                if 'is_apu_mo' in existing_inv:
+                    continue
+                new_inv = f"({existing_inv}) or is_apu_mo" if existing_inv else "is_apu_mo"
+                span_inv = f"({existing_inv}) or not is_apu_mo" if existing_inv else "not is_apu_mo"
+                if inner_fields:
+                    span = etree.Element('span', {
+                        'invisible': span_inv,
+                        'class': 'oe_inline',
+                        'data-apu-ro-qty': '1',
+                    })
+                    ro_field = copy.deepcopy(inner_fields[0])
+                    ro_field.set('readonly', '1')
+                    ro_field.attrib.pop('widget', None)
+                    span.append(ro_field)
+                    btn.addnext(span)
+                btn.set('invisible', new_inv)
+
+            # 2. Bloquear todas las apariciones directas de product_qty (y si usa un widget
+            #    que abre el modal al hacer clic, sustituirlo por texto plano de solo lectura).
+            for node in list(arch.xpath("//field[@name='product_qty']")):
+                if (
+                    node.xpath("ancestor::field")
+                    or node.xpath("ancestor::button")
+                    or node.xpath("ancestor::a[@type]")
+                    or node.xpath("ancestor::span[@data-apu-ro-qty]")
+                ):
+                    continue
+                if node.get('widget'):
+                    existing_inv = (node.get('invisible') or '').strip()
+                    if 'is_apu_mo' in existing_inv:
+                        continue
+                    new_inv = f"({existing_inv}) or is_apu_mo" if existing_inv else "is_apu_mo"
+                    ro_inv = f"({existing_inv}) or not is_apu_mo" if existing_inv else "not is_apu_mo"
+                    ro_field = copy.deepcopy(node)
+                    ro_field.attrib.pop('widget', None)
+                    ro_field.set('readonly', '1')
+                    ro_field.set('invisible', ro_inv)
+                    node.addnext(ro_field)
+                    node.set('invisible', new_inv)
+                else:
+                    existing_ro = (node.get('readonly') or '').strip()
+                    if existing_ro in ('1', 'True', 'true') or 'is_apu_mo' in existing_ro:
+                        continue
+                    new_ro = f"({existing_ro}) or is_apu_mo" if existing_ro else "is_apu_mo"
+                    node.set('readonly', new_ro)
+        return arch, view
+
+    @api.onchange('qty_producing')
+    def _onchange_apu_qty_producing_rules(self):
+        if not self or self.state in ('done', 'cancel'):
+            return
+        apu = self._get_linked_apu()
+        if not apu:
+            return
+
+        rounding = self.product_uom_id.rounding or 0.0001
+        max_qty = self.product_qty or 0.0
+        qty = self.qty_producing or 0.0
+
+        if float_compare(qty, 0.0, precision_rounding=rounding) < 0:
+            self.qty_producing = max_qty
+            if hasattr(self, '_set_qty_producing'):
+                self._set_qty_producing()
+            return {
+                'warning': {
+                    'title': _('Cantidad no permitida'),
+                    'message': _('La cantidad de cilindros a producir no puede ser negativa.'),
+                }
+            }
+
+        if not self._is_whole_number(qty):
+            bad_qty = qty
+            corrected = (
+                float(min(max(int(round(bad_qty)), 1), int(round(max_qty))))
+                if max_qty >= 1.0
+                else max_qty
+            )
+            self.qty_producing = corrected
+            if hasattr(self, '_set_qty_producing'):
+                self._set_qty_producing()
+            return {
+                'warning': {
+                    'title': _('Solo cantidades enteras'),
+                    'message': _(
+                        "Esta orden pertenece al APU %(apu)s y solo permite cantidades enteras "
+                        "de cilindros (no se permite %(bad)g)."
+                    ) % {'apu': apu.name, 'bad': bad_qty},
+                }
+            }
+
+        if float_compare(qty, max_qty, precision_rounding=rounding) > 0:
+            bad_qty = qty
+            self.qty_producing = max_qty
+            if hasattr(self, '_set_qty_producing'):
+                self._set_qty_producing()
+            return {
+                'warning': {
+                    'title': _('Cantidad excede lo requerido'),
+                    'message': _(
+                        "Esta orden pertenece al APU %(apu)s y no puedes producir más cilindros "
+                        "(%(bad)g) de los requeridos en la orden (%(max)g)."
+                    ) % {'apu': apu.name, 'bad': bad_qty, 'max': max_qty},
+                }
+            }
+
+    @api.constrains('qty_producing', 'product_qty')
+    def _check_apu_mo_quantities(self):
+        for mo in self:
+            if mo.state in ('done', 'cancel'):
+                continue
+            apu = mo._get_linked_apu()
+            if not apu:
+                continue
+
+            rounding = mo.product_uom_id.rounding or 0.0001
+            qty_producing = mo.qty_producing if 'qty_producing' in mo._fields else 0.0
+
+            if not self._is_whole_number(mo.product_qty):
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) la cantidad total de cilindros "
+                    "debe ser un número entero (no se permite %(qty)g)."
+                ) % {'mo': mo.name, 'apu': apu.name, 'qty': mo.product_qty})
+
+            if float_compare(qty_producing, 0.0, precision_rounding=rounding) < 0:
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) la cantidad a producir "
+                    "no puede ser negativa."
+                ) % {'mo': mo.name, 'apu': apu.name})
+
+            if not self._is_whole_number(qty_producing):
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) solo se permiten cantidades "
+                    "enteras de cilindros a producir (no se permite %(qty)g)."
+                ) % {'mo': mo.name, 'apu': apu.name, 'qty': qty_producing})
+
+            if float_compare(qty_producing, mo.product_qty, precision_rounding=rounding) > 0:
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) no puedes producir más "
+                    "cilindros (%(qty)g) de los requeridos en la orden (%(max)g)."
+                ) % {
+                    'mo': mo.name,
+                    'apu': apu.name,
+                    'qty': qty_producing,
+                    'max': mo.product_qty,
+                })
+
+    def write(self, vals):
+        if 'product_qty' in vals and not self.env.context.get('allow_apu_mo_qty_split'):
+            new_qty = vals['product_qty']
+            for mo in self:
+                apu = mo._get_linked_apu()
+                if not apu:
+                    continue
+                rounding = mo.product_uom_id.rounding or 0.0001
+                if float_compare(new_qty, mo.product_qty, precision_rounding=rounding) != 0:
+                    raise ValidationError(_(
+                        "No puedes modificar la cantidad total de cilindros (de %(old)g a %(new)g) "
+                        "en la orden %(mo)s porque está vinculada al APU %(apu)s. "
+                        "La cantidad de cilindros solo se define desde el APU."
+                    ) % {
+                        'old': mo.product_qty,
+                        'new': new_qty,
+                        'mo': mo.name,
+                        'apu': apu.name,
+                    })
+        return super().write(vals)
+
+    def _split_productions(self, *args, **kwargs):
+        return super(
+            MrpProductionUnbuildControl,
+            self.with_context(allow_apu_mo_qty_split=True),
+        )._split_productions(*args, **kwargs)
+
     def button_mark_done(self):
+        self._check_apu_mo_quantities()
         self._check_raw_materials_stock_availability(include_unpicked=True)
         return super().button_mark_done()
 
     def _post_inventory(self, *args, **kwargs):
+        self._check_apu_mo_quantities()
         self._check_raw_materials_stock_availability(include_unpicked=False)
         return super()._post_inventory(*args, **kwargs)
 
