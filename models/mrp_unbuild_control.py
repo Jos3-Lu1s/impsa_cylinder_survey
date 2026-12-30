@@ -4,6 +4,7 @@ from lxml import etree
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 from odoo.tools.float_utils import float_compare, float_is_zero
+from odoo.tools.misc import clean_context
 
 
 class MrpProductionUnbuildControl(models.Model):
@@ -342,6 +343,35 @@ class MrpProductionUnbuildControl(models.Model):
                 "para los siguientes materiales:\n\n%s"
             ) % "\n".join(shortages))
 
+    def _auto_set_aside_components(self):
+        """Valida solo el traslado a Pre-Producción con lo que haya libre en almacén.
+        Lo que falte queda en un traslado pendiente, para validarse a mano."""
+        # sudo: quien confirma la venta puede no tener permisos de inventario.
+        for mo in self.sudo().with_context(clean_context(self.env.context)):
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or mo.state in ('draft', 'done', 'cancel'):
+                continue
+            pickings = mo.picking_ids.filtered(
+                lambda p: p.state not in ('draft', 'done', 'cancel')
+                and p.move_ids
+                and p.location_dest_id._child_of(pre_location)
+            )
+            for picking in pickings:
+                picking.action_assign()
+                has_reserved = any(
+                    not move.product_uom.is_zero(move.quantity)
+                    for move in picking.move_ids
+                    if move.state in ('assigned', 'partially_available')
+                )
+                if has_reserved:
+                    # Con skip_backorder no pregunta: deja lo que falta en otro traslado.
+                    picking.with_context(skip_backorder=True).button_validate()
+
+    def action_confirm(self):
+        res = super().action_confirm()
+        self._auto_set_aside_components()
+        return res
+
     def _check_components_set_aside(self):
         """Impide producir si algún material almacenable no está apartado completo
         para esta orden. Solo cuenta lo que llegó a Pre-Producción con los traslados
@@ -600,7 +630,11 @@ class MrpProductionUnbuildControl(models.Model):
                         'mo': mo.name,
                         'apu': apu.name,
                     })
-        return super().write(vals)
+        res = super().write(vals)
+        if 'move_raw_ids' in vals:
+            # Material agregado o con más cantidad en una orden ya confirmada.
+            self._auto_set_aside_components()
+        return res
 
     def _split_productions(self, *args, **kwargs):
         return super(
