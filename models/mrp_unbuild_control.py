@@ -342,6 +342,64 @@ class MrpProductionUnbuildControl(models.Model):
                 "para los siguientes materiales:\n\n%s"
             ) % "\n".join(shortages))
 
+    def _check_components_set_aside(self):
+        """Impide producir si algún material almacenable no está apartado completo
+        para esta orden. Solo cuenta lo que llegó a Pre-Producción con los traslados
+        de la propia orden, menos lo devuelto. Las piezas que estén ahí para otras
+        órdenes no cuentan."""
+        shortages = []
+        for mo in self.sudo():
+            if mo.state in ('done', 'cancel'):
+                continue
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location:
+                continue
+            # Solo lo que se consume desde Pre-Producción (fabricación en 2 pasos).
+            raw_moves = mo.move_raw_ids.filtered(
+                lambda m: m.state not in ('done', 'cancel')
+                and m.product_id.is_storable
+                and m.location_id._child_of(pre_location)
+            )
+            for product, moves in raw_moves.grouped('product_id').items():
+                required = 0.0
+                for move in moves:
+                    consumed = move.quantity if move.picked else 0.0
+                    required += self._convert_to_product_uom(
+                        max(move.product_uom_qty, consumed), move.product_uom, product,
+                    )
+
+                transfers = moves.move_orig_ids
+                received = transfers.filtered(
+                    lambda m: m.state == 'done' and m.location_dest_id._child_of(pre_location)
+                )
+                # Lo que ya salió de lo apartado: devoluciones y consumos anteriores.
+                taken = (transfers.move_dest_ids - moves).filtered(
+                    lambda m: m.state == 'done' and m.location_id._child_of(pre_location)
+                )
+                set_aside = max(
+                    sum(received.move_line_ids.mapped('quantity_product_uom'))
+                    - sum(taken.move_line_ids.mapped('quantity_product_uom')),
+                    0.0,
+                )
+                if product.uom_id.compare(set_aside, required) < 0:
+                    shortages.append(_(
+                        "• %(mo)s - %(product)s: requiere %(req).2f %(uom)s, "
+                        "apartado %(aside).2f, falta %(missing).2f.",
+                        mo=mo.name,
+                        product=product.display_name,
+                        req=required,
+                        uom=product.uom_id.name,
+                        aside=set_aside,
+                        missing=required - set_aside,
+                    ))
+
+        if shortages:
+            raise ValidationError(_(
+                "No se puede producir porque falta material por apartar para esta orden:\n\n%s\n\n"
+                "Valida el traslado pendiente de la orden cuando haya existencia en almacén.",
+                "\n".join(shortages),
+            ))
+
     def _get_linked_apu(self):
         self.ensure_one()
         if self.is_apu_mo or self.apu_id or self.impsa_apu_id:
@@ -552,11 +610,13 @@ class MrpProductionUnbuildControl(models.Model):
 
     def button_mark_done(self):
         self._check_apu_mo_quantities()
+        self._check_components_set_aside()
         self._check_raw_materials_stock_availability(include_unpicked=True)
         return super().button_mark_done()
 
     def _post_inventory(self, *args, **kwargs):
         self._check_apu_mo_quantities()
+        self._check_components_set_aside()
         self._check_raw_materials_stock_availability(include_unpicked=False)
         return super()._post_inventory(*args, **kwargs)
 
