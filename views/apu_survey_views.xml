@@ -272,7 +272,6 @@
                                       delete="1">
                                     <field name="action_id" />
                                     <field name="obs" optional="show" />
-                                    <field name="id" string="ID" readonly="1" optional="show" />
                                     <field name="product_id" />
                                     <field name="cantidad_lm" />
                                     <field name="unidad_lm" />
