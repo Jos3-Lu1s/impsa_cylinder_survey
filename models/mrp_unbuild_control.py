@@ -428,6 +428,51 @@ class MrpProductionUnbuildControl(models.Model):
                 # La devolución suelta la reserva; se vuelve a tomar lo que sí se usa.
                 mo.move_raw_ids.filtered(lambda m: m.state not in ('done', 'cancel'))._action_assign()
 
+    def _request_missing_components(self):
+        """Tras devolver a mano material de una orden activa (por ejemplo, para cederlo
+        a otra), le crea un traslado pendiente nuevo para que pueda volver a apartarlo."""
+        for mo in self.sudo().with_context(clean_context(self.env.context)):
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or mo.state in ('draft', 'done', 'cancel'):
+                continue
+            raw_moves = mo.move_raw_ids.filtered(
+                lambda m: m.state not in ('done', 'cancel')
+                and m.product_id.is_storable
+                and m.location_id._child_of(pre_location)
+            )
+            previous_pickings = mo.picking_ids
+            procurements = []
+            for product, moves in raw_moves.grouped('product_id').items():
+                transfers = moves.move_orig_ids.filtered(
+                    lambda m: m.state != 'cancel' and m.location_dest_id._child_of(pre_location)
+                )
+                taken = (transfers.move_dest_ids - moves).filtered(
+                    lambda m: m.state == 'done' and m.location_id._child_of(pre_location)
+                )
+                # Lo ya apartado o en camino, menos lo que salió.
+                covered = sum(
+                    sum(m.move_line_ids.mapped('quantity_product_uom')) if m.state == 'done' else m.product_qty
+                    for m in transfers
+                ) - sum(taken.move_line_ids.mapped('quantity_product_uom'))
+                missing = sum(moves.mapped('product_qty')) - max(covered, 0.0)
+                for move in moves:
+                    qty = min(missing, move.product_qty)
+                    if product.uom_id.compare(qty, 0.0) <= 0:
+                        continue
+                    missing -= qty
+                    procurements.append(self.env['stock.rule'].Procurement(
+                        product, product.uom_id._compute_quantity(qty, move.product_uom), move.product_uom,
+                        move.location_id, move.reference, move.origin, move.company_id,
+                        move._prepare_procurement_values(),
+                    ))
+            if procurements:
+                self.env['stock.rule'].sudo().run(procurements)
+                mo.invalidate_recordset(['picking_ids'])
+                # No debe volver a tomar la pieza que se acaba de devolver.
+                (mo.picking_ids - previous_pickings).filtered(
+                    lambda p: p.state not in ('done', 'cancel')
+                ).do_unreserve()
+
     def _get_set_aside_transfers(self):
         return {mo.id: mo.sudo().move_raw_ids.move_orig_ids for mo in self}
 
@@ -1243,4 +1288,10 @@ class StockPickingSetAside(models.Model):
 
     def _action_done(self):
         self._check_set_aside_real_stock()
-        return super()._action_done()
+        res = super()._action_done()
+        # Si se devolvió material de una orden activa, se le pide de nuevo.
+        returned_moves = self.sudo().move_ids.filtered(
+            lambda m: m.state == 'done' and m.origin_returned_move_id
+        )
+        returned_moves.origin_returned_move_id.move_dest_ids.raw_material_production_id._request_missing_components()
+        return res
