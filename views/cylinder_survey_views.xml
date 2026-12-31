@@ -248,6 +248,8 @@
                     <field name="state" widget="statusbar" statusbar_visible="draft,apu,quoted,confirmed" />
                 </header>
                 <sheet>
+                    <field name="is_crm_lost" invisible="1" />
+                    <widget name="web_ribbon" title="Perdido" bg_color="text-bg-danger" invisible="not is_crm_lost" />
                     <div class="oe_title">
                         <label for="name" class="oe_edit_only" />
                         <h1>

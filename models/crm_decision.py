@@ -38,6 +38,17 @@ class CrmDecision(models.Model):
         related='stage_id.is_won'
     )
     
+    is_lost_stage = fields.Boolean(
+        string='Etapa Perdida',
+        compute='_compute_is_lost_stage',
+        store=True,
+    )
+
+    @api.depends('stage_id', 'stage_id.stage_type')
+    def _compute_is_lost_stage(self):
+        for lead in self:
+            lead.is_lost_stage = lead.stage_id.stage_type == 'lost'
+
     cylinder_survey_ids = fields.One2many(
         'impsa.cylinder.survey',
         'lead_id',
@@ -143,6 +154,88 @@ class CrmDecision(models.Model):
         self.sudo().write({'final_lap': True})
         return res
 
+    def action_set_lost(self, **additional_values):
+        """Al marcar como Perdida desde Negociación: valida seguridad, cancela
+        cotizaciones, APUs y levantamientos ligados, y mueve la oportunidad a la
+        etapa con stage_type == 'lost'."""
+        MrpProduction = self.env['mrp.production'].sudo()
+        negotiation_leads = self.filtered(lambda l: l.stage_id.stage_type == 'negotiation')
+
+        for lead in negotiation_leads:
+            apus = lead.sudo().apu_survey_ids.filtered(lambda a: a.state != 'cancel')
+            quotes = (lead.sudo().order_ids | lead.sudo().apu_survey_ids.mapped('quote_ids')).filtered(
+                lambda q: q.state != 'cancel'
+            )
+            surveys = lead.sudo().cylinder_survey_ids.filtered(lambda s: s.state != 'cancel')
+
+            # Validaciones de seguridad para no romper inventario, facturación u OTs confirmadas
+            for quote in quotes:
+                if quote.state == 'sale':
+                    if quote.picking_ids.filtered(lambda p: p.state == 'done'):
+                        raise exceptions.ValidationError(_(
+                            'No puedes marcar como perdida la oportunidad "%(lead)s" porque la orden %(order)s '
+                            'ya tiene entregas validadas.'
+                        ) % {'lead': lead.name, 'order': quote.name})
+                    if quote.invoice_ids.filtered(lambda i: i.state == 'posted'):
+                        raise exceptions.ValidationError(_(
+                            'No puedes marcar como perdida la oportunidad "%(lead)s" porque la orden %(order)s '
+                            'ya tiene facturas publicadas.'
+                        ) % {'lead': lead.name, 'order': quote.name})
+
+            for apu in apus:
+                if apu.bom_id:
+                    active_mos = MrpProduction.search([('bom_id', '=', apu.bom_id.id)]).filtered(
+                        lambda m: m.impsa_mo_status == 'active'
+                    )
+                    if active_mos:
+                        raise exceptions.ValidationError(_(
+                            'No puedes marcar como perdida la oportunidad "%(lead)s" porque el APU %(apu)s '
+                            'aún tiene órdenes de fabricación activas: %(mos)s.'
+                        ) % {
+                            'lead': lead.name,
+                            'apu': apu.name,
+                            'mos': ', '.join(active_mos.mapped('name')),
+                        })
+
+            confirmed_surveys = surveys.filtered(lambda s: s.state == 'confirmed')
+            if confirmed_surveys:
+                raise exceptions.ValidationError(_(
+                    'No puedes marcar como perdida la oportunidad "%(lead)s" porque tiene Órdenes de Trabajo '
+                    'confirmadas: %(surveys)s.'
+                ) % {
+                    'lead': lead.name,
+                    'surveys': ', '.join(confirmed_surveys.mapped('name')),
+                })
+
+            # Cancelación limpia en cascada: Cotizaciones -> APUs -> Levantamientos
+            if quotes:
+                quotes.with_context(
+                    skip_apu_update_wizard=True,
+                    skip_sale_reset_on_mo_cancel=True,
+                )._action_cancel()
+            if apus:
+                apus.write({'state': 'cancel'})
+            remaining_surveys = lead.sudo().cylinder_survey_ids.filtered(
+                lambda s: s.state not in ('cancel', 'confirmed')
+            )
+            if remaining_surveys:
+                remaining_surveys.write({'state': 'cancel'})
+
+        res = super().action_set_lost(**additional_values)
+
+        lost_stage = self.env['crm.stage'].sudo().search([('stage_type', '=', 'lost')], limit=1)
+        if lost_stage:
+            self.sudo().with_context(
+                sync_from_survey=True,
+                set_lost_official=True,
+            ).write({
+                'stage_id': lost_stage.id,
+                'active': True,
+                'probability': 0,
+            })
+
+        return res
+
     @api.onchange('commercial_partner_id')
     def _onchange_commercial_partner_id(self):
         # El core pone "Oportunidad de <empresa>"; el nombre se captura a mano.
@@ -205,6 +298,7 @@ class CrmDecision(models.Model):
                         'apu':         'No puedes regresar a Levantamiento o Oportunidad desde APU.',
                         'negotiation': 'No puedes regresar desde Negociación.',
                         'won':         'No puedes regresar desde Ganado.',
+                        'lost':        'No puedes regresar desde Perdida.',
                     }
 
                     mensaje = bloqueos.get(lead.stage_id.stage_type)
@@ -221,6 +315,11 @@ class CrmDecision(models.Model):
                 if nueva_etapa.is_won and not self.env.context.get('set_won_official'):
                     raise exceptions.ValidationError(_(
                         'Para marcar la oportunidad como ganada, favor de utilizar el botón oficial desde la etapa de Negociación.'
+                    ))
+
+                if nueva_etapa.stage_type == 'lost' and not self.env.context.get('set_lost_official'):
+                    raise exceptions.ValidationError(_(
+                        'Para marcar la oportunidad como perdida, favor de utilizar el botón oficial "Perdido" desde la etapa de Negociación.'
                     ))
 
                 tipo = vals.get('selection_type', lead.selection_type)
@@ -406,6 +505,7 @@ class CrmStage(models.Model):
         ('survey',  'Requiere Levantamiento'),
         ('apu',     'Requiere APU'),
         ('negotiation', 'Negociación'),
+        ('lost', 'Perdida'),
         ('none', 'Oportunidad'),
     ], string='Tipo de etapa', default='none')
     
@@ -441,3 +541,17 @@ class CrmStage(models.Model):
                         "Solo puede existir una etapa marcada como ganada."
                     )
                      
+
+
+    @api.constrains('stage_type')
+    def _check_only_one_lost_stage(self):
+        for record in self:
+            if record.stage_type == 'lost':
+                lost_stages = self.search([
+                    ('stage_type', '=', 'lost'),
+                    ('id', '!=', record.id),
+                ])
+                if lost_stages:
+                    raise exceptions.ValidationError(
+                        "Solo puede existir una etapa marcada como Perdida."
+                    )

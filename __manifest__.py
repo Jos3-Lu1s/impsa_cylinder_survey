@@ -88,6 +88,7 @@ Integración con procesos:
             "impsa_cylinder_survey/static/src/js/date_after_field.js",
             "impsa_cylinder_survey/static/src/js/cut_label_print.js",
             "impsa_cylinder_survey/static/src/js/sale_temp_product_field.js",
+            "impsa_cylinder_survey/static/src/js/product_mto_confirm.js",
             "impsa_cylinder_survey/static/src/css/sale_order_line_controls.css",
         ],
         "web.report_assets_common": [
