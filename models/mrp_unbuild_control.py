@@ -1177,3 +1177,57 @@ class ImpsaMoActionLine(models.Model):
         ondelete='restrict',
     )
     obs = fields.Char(string='Observaciones')
+
+
+
+
+class StockPickingSetAside(models.Model):
+    _inherit = 'stock.picking'
+
+    def _check_set_aside_real_stock(self):
+        """Impide que un traslado de fabricación (almacén -> Pre-Producción) mueva
+        más piezas de las que hay libres, aunque la cantidad se escriba a mano."""
+        requested = {}
+        for picking in self.sudo():
+            pre_location = picking.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or picking.state in ('done', 'cancel'):
+                continue
+            lines = picking.move_line_ids.filtered(
+                lambda l: l.state not in ('done', 'cancel')
+                and l.product_id.is_storable
+                and l.location_id.usage == 'internal'
+                and l.location_dest_id._child_of(pre_location)
+                and not l.location_id._child_of(pre_location)
+            )
+            # Si hay líneas marcadas, Odoo solo mueve esas.
+            for line in lines.filtered('picked') or lines:
+                key = (line.product_id, line.location_id, line.lot_id, line.package_id, line.owner_id)
+                requested[key] = requested.get(key, 0.0) + line.quantity_product_uom
+
+        shortages = []
+        for (product, location, lot, package, owner), qty in requested.items():
+            quants = self.env['stock.quant'].sudo()._gather(
+                product, location, lot_id=lot, package_id=package, owner_id=owner, strict=True,
+            )
+            # Lo reservado incluye a estos mismos traslados; se suma para no contarlos en contra.
+            free = sum(quants.mapped('quantity')) - sum(quants.mapped('reserved_quantity')) + qty
+            if product.uom_id.compare(qty, free) > 0:
+                shortages.append(_(
+                    "• %(product)s%(lot)s: quieres mover %(qty).2f %(uom)s y solo hay %(free).2f libres en %(location)s.",
+                    product=product.display_name,
+                    lot=_(" (Lote/Serie: %s)", lot.name) if lot else "",
+                    qty=qty,
+                    uom=product.uom_id.name,
+                    free=max(free, 0.0),
+                    location=location.display_name,
+                ))
+        if shortages:
+            raise ValidationError(_(
+                "No se puede validar el traslado porque no hay existencia suficiente:\n\n%s\n\n"
+                "Si el material ya está físicamente, registra primero su entrada al inventario.",
+                "\n".join(shortages),
+            ))
+
+    def _action_done(self):
+        self._check_set_aside_real_stock()
+        return super()._action_done()
