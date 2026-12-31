@@ -34,10 +34,18 @@
                 </div>
                 <field name="apu_action_line_ids"
                        nolabel="1"
-                       invisible="not is_apu_mo"
-                       readonly="state in ('done', 'cancel')">
+                       invisible="not is_apu_mo or state == 'done'"
+                       readonly="state == 'cancel'">
                     <list editable="bottom">
                         <field name="action_id" string="Acción"/>
+                        <field name="obs" string="Observaciones" optional="show"/>
+                    </list>
+                </field>
+                <field name="apu_action_line_ids"
+                       nolabel="1"
+                       invisible="not is_apu_mo or state != 'done'">
+                    <list editable="bottom" create="0" delete="0">
+                        <field name="action_id" string="Acción" readonly="1"/>
                         <field name="obs" string="Observaciones" optional="show"/>
                     </list>
                 </field>

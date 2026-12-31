@@ -19,6 +19,20 @@
         </field>
     </record>
 
+    <record id="product_category_form_view_inherit_impsa_settings" model="ir.ui.view">
+        <field name="name">product.category.form.inherit.impsa.settings</field>
+        <field name="model">product.category</field>
+        <field name="inherit_id" ref="account.view_category_property_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='account_property']" position="inside">
+                <group string="AJUSTES DE MANUFACTURA" name="impsa_category_settings">
+                    <field name="default_is_goods"/>
+                    <field name="default_is_storable"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
     <record id="product_template_form_view_inherit_required_categ" model="ir.ui.view">
         <field name="name">product.template.form.inherit.required.categ</field>
         <field name="model">product.template</field>
@@ -26,6 +40,10 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='categ_id']" position="attributes">
                 <attribute name="required">1</attribute>
+            </xpath>
+            <xpath expr="//field[@name='categ_id']" position="after">
+                <field name="impsa_mto_warning" invisible="1"/>
+                <field name="impsa_auto_enable_mto" invisible="1"/>
             </xpath>
         </field>
     </record>

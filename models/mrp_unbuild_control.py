@@ -588,7 +588,12 @@ class SaleOrderMrpTableView(models.Model):
                     'res_model': 'mrp.production',
                     'view_mode': 'list,form',
                     'domain': [('id', 'in', all_mos.ids)],
-                    'context': {'default_origin': self.name},
+                    'context': {
+                        'default_origin': self.name,
+                        'create': True,
+                        'edit': True,
+                        'delete': True,
+                    },
                 }
         action = super().action_view_mrp_production()
         if isinstance(action, dict) and action.get('res_model') == 'mrp.production' and action.get('res_id'):
@@ -730,6 +735,12 @@ class ImpsaMoUpdateApuWizard(models.TransientModel):
             'res_model': 'impsa.apu.survey',
             'view_mode': 'form',
             'res_id': apu.id,
+            'views': [(False, 'form')],
+            'context': {
+                'create': True,
+                'edit': True,
+                'delete': True,
+            },
             'target': 'current',
         }
 
@@ -822,3 +833,52 @@ class ImpsaMoActionLine(models.Model):
         ondelete='restrict',
     )
     obs = fields.Char(string='Observaciones')
+
+
+class ApuSurveyLostRibbon(models.Model):
+    _inherit = 'impsa.apu.survey'
+
+    is_crm_lost = fields.Boolean(
+        string='Oportunidad Perdida',
+        compute='_compute_is_crm_lost',
+        compute_sudo=True,
+    )
+
+    @api.depends('lead_id', 'lead_id.stage_id', 'lead_id.stage_id.stage_type')
+    def _compute_is_crm_lost(self):
+        for rec in self:
+            rec.is_crm_lost = bool(rec.lead_id and rec.lead_id.sudo().stage_id.stage_type == 'lost')
+
+
+class SaleOrderLostRibbon(models.Model):
+    _inherit = 'sale.order'
+
+    is_crm_lost = fields.Boolean(
+        string='Oportunidad Perdida',
+        compute='_compute_is_crm_lost',
+        compute_sudo=True,
+    )
+
+    @api.depends(
+        'opportunity_id', 'opportunity_id.stage_id', 'opportunity_id.stage_id.stage_type',
+        'apu_id', 'apu_id.lead_id', 'apu_id.lead_id.stage_id', 'apu_id.lead_id.stage_id.stage_type',
+    )
+    def _compute_is_crm_lost(self):
+        for order in self:
+            lead = order.opportunity_id or order.apu_id.lead_id
+            order.is_crm_lost = bool(lead and lead.sudo().stage_id.stage_type == 'lost')
+
+
+class CylinderSurveyLostRibbon(models.Model):
+    _inherit = 'impsa.cylinder.survey'
+
+    is_crm_lost = fields.Boolean(
+        string='Oportunidad Perdida',
+        compute='_compute_is_crm_lost',
+        compute_sudo=True,
+    )
+
+    @api.depends('lead_id', 'lead_id.stage_id', 'lead_id.stage_id.stage_type')
+    def _compute_is_crm_lost(self):
+        for rec in self:
+            rec.is_crm_lost = bool(rec.lead_id and rec.lead_id.sudo().stage_id.stage_type == 'lost')

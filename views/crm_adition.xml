@@ -8,6 +8,12 @@
             <field name="inherit_id" ref="sale_crm.crm_case_form_view_oppor" />
             <field name="arch" type="xml">
 
+                <xpath expr="//div[@name='button_box']" position="after">
+                    <widget name="web_ribbon"
+                            title="Perdido"
+                            bg_color="text-bg-danger"
+                            invisible="not is_lost_stage or not active"/>
+                </xpath>
                 <xpath expr="//div[@name='button_box']" position="inside">
                     <field name="is_survey" invisible="1" />
                     <field name="is_apu" invisible="1" />
@@ -50,6 +56,7 @@
 
                 <xpath expr="//field[@name='tag_ids']" position="after">
                     <field name="is_won_stage" invisible="1" />
+                    <field name="is_lost_stage" invisible="1" />
                     <field name="final_lap" invisible="1" readonly="1"/>
                     <field name="selection_type"  
                            readonly="stage_sequence > 2 or cylinder_survey_count >= 1 or apu_survey_count >= 1" 
@@ -110,6 +117,13 @@
             <field name="inherit_id" ref="crm.crm_case_kanban_view_leads"/>
             <field name="arch" type="xml">
                 
+                <xpath expr="//t[@t-name='card']" position="inside">
+                    <field name="is_lost_stage" invisible="1"/>
+                    <widget name="web_ribbon"
+                            title="Perdido"
+                            bg_color="text-bg-danger"
+                            invisible="not is_lost_stage or not active"/>
+                </xpath>
                 <xpath expr="//field[@name='activity_ids']" position="after">
                     <div t-if="record.selection_type.raw_value" class="text-muted small">
                         <i class="fa fa-circle-o fa-fw me-1" title="Tipo de Selección"/>
@@ -153,6 +167,9 @@
                     <separator/>
                 </xpath>
 
+                <xpath expr="//filter[@name='filter_won_status_lost']" position="attributes">
+                    <attribute name="domain">['|', ('stage_id.stage_type', '=', 'lost'), '&amp;', ('won_status', '=', 'lost'), ('active', '=', False)]</attribute>
+                </xpath>
                 <xpath expr="//filter[@name='stage']" position="after">
                     <filter string="Tipo de Cilindro" 
                             name="groupby_selection_type" 
@@ -177,6 +194,28 @@
                            invisible="context.get('open_survey') or context.get('open_apu')"/>
                 </xpath>
 
+            </field>
+        </record>
+
+        <record id="crm_lead_lost_view_form_inherit_confirm" model="ir.ui.view">
+            <field name="name">crm.lead.lost.form.inherit.confirm</field>
+            <field name="model">crm.lead.lost</field>
+            <field name="inherit_id" ref="crm.crm_lead_lost_view_form"/>
+            <field name="arch" type="xml">
+                <xpath expr="//button[@name='action_lost_reason_apply']" position="attributes">
+                    <attribute name="confirm">¿Estás seguro de marcar como perdido? Se cancelarán las cotizaciones, APUs y levantamientos relacionados.</attribute>
+                </xpath>
+            </field>
+        </record>
+        <record id="view_sale_order_form_inherit_lost_ribbon" model="ir.ui.view">
+            <field name="name">sale.order.form.inherit.lost.ribbon</field>
+            <field name="model">sale.order</field>
+            <field name="inherit_id" ref="sale.view_order_form"/>
+            <field name="arch" type="xml">
+                <xpath expr="//div[@name='button_box']" position="after">
+                    <field name="is_crm_lost" invisible="1"/>
+                    <widget name="web_ribbon" title="Perdido" bg_color="text-bg-danger" invisible="not is_crm_lost"/>
+                </xpath>
             </field>
         </record>
     </data>
