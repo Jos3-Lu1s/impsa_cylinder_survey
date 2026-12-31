@@ -1,6 +1,10 @@
+import copy
+from lxml import etree
+
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 from odoo.tools.float_utils import float_compare, float_is_zero
+from odoo.tools.misc import clean_context
 
 
 class MrpProductionUnbuildControl(models.Model):
@@ -122,13 +126,14 @@ class MrpProductionUnbuildControl(models.Model):
         'bom_id.is_apu_locked',
         'bom_id.apu_ids.lead_id.selection_type',
         'bom_id.apu_ids.survey_id.lead_id.selection_type',
+        'impsa_apu_id',
     )
     def _compute_apu_info(self):
         for mo in self:
             bom = mo.sudo().bom_id
-            apu = bom.apu_ids[:1] if bom and bom.apu_ids else self.env['impsa.apu.survey']
+            apu = (bom.apu_ids[:1] if bom and bom.apu_ids else self.env['impsa.apu.survey']) or mo.sudo().impsa_apu_id
             mo.apu_id = apu.id if apu else False
-            mo.is_apu_mo = bool(bom and bom.is_apu_locked)
+            mo.is_apu_mo = bool((bom and bom.is_apu_locked) or (apu and apu._is_manufacturing_or_repair()))
             lead = (apu.lead_id or (apu.survey_id and apu.survey_id.lead_id)) if apu else False
             mo.apu_selection_type = lead.selection_type if lead else False
 
@@ -168,6 +173,10 @@ class MrpProductionUnbuildControl(models.Model):
         action = super().button_unbuild()
         ctx = dict(action.get('context') or {})
         ctx['default_product_qty'] = self.remaining_unbuild_qty
+        # En 2 pasos Odoo regresaría los materiales a Pre-Producción; van a almacén.
+        warehouse = self.picking_type_id.warehouse_id
+        if warehouse.pbm_loc_id and self.location_src_id._child_of(warehouse.pbm_loc_id):
+            ctx['default_location_dest_id'] = warehouse.lot_stock_id.id
         action['context'] = ctx
         return action
 
@@ -350,16 +359,432 @@ class MrpProductionUnbuildControl(models.Model):
                 "para los siguientes materiales:\n\n%s"
             ) % "\n".join(shortages))
 
+    def _auto_set_aside_components(self):
+        """Valida solo el traslado a Pre-Producción con lo que haya libre en almacén.
+        Lo que falte queda en un traslado pendiente, para validarse a mano."""
+        # sudo: quien confirma la venta puede no tener permisos de inventario.
+        for mo in self.sudo().with_context(clean_context(self.env.context)):
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or mo.state in ('draft', 'done', 'cancel'):
+                continue
+            pickings = mo.picking_ids.filtered(
+                lambda p: p.state not in ('draft', 'done', 'cancel')
+                and p.move_ids
+                and p.location_dest_id._child_of(pre_location)
+            )
+            for picking in pickings:
+                picking.action_assign()
+                has_reserved = any(
+                    not move.product_uom.is_zero(move.quantity)
+                    for move in picking.move_ids
+                    if move.state in ('assigned', 'partially_available')
+                )
+                if has_reserved:
+                    # Con skip_backorder no pregunta: deja lo que falta en otro traslado.
+                    picking.with_context(skip_backorder=True).button_validate()
+
+    def _return_set_aside_components(self, transfers_by_mo):
+        """Regresa a almacén lo apartado en Pre-Producción que la orden ya no usa: todo
+        al cancelar, o solo el sobrante si se bajó un material o se consumió menos."""
+        for mo in self.sudo().with_context(clean_context(self.env.context)):
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or mo.state == 'draft':
+                continue
+            transfers = transfers_by_mo[mo.id].filtered(
+                lambda m: m.location_dest_id._child_of(pre_location)
+            )
+            transfers.filtered(
+                lambda m: m.state not in ('done', 'cancel')
+                and all(dest.state == 'cancel' for dest in m.move_dest_ids)
+            )._action_cancel()
+
+            qty_by_move = {}
+            for product, moves in transfers.filtered(
+                lambda m: m.state == 'done' and m.product_id.is_storable
+            ).grouped('product_id').items():
+                # Sale de lo apartado: lo devuelto, lo consumido y lo que use otra orden activa.
+                used_moves = moves.move_dest_ids.filtered(
+                    lambda m: m.state != 'cancel' and m.location_id._child_of(pre_location)
+                )
+                to_return = sum(moves.move_line_ids.mapped('quantity_product_uom'))
+                for used in used_moves:
+                    used_qty = sum(used.move_line_ids.mapped('quantity_product_uom'))
+                    if used.state != 'done':
+                        used_qty = max(used.product_qty, used_qty if used.picked else 0.0)
+                    to_return -= used_qty
+                for move in moves:
+                    returned = sum(
+                        m.product_uom._compute_quantity(m.quantity, move.product_uom)
+                        for m in move.returned_move_ids if m.state != 'cancel'
+                    )
+                    available = move.product_uom._compute_quantity(move.quantity - returned, product.uom_id)
+                    qty = min(available, to_return)
+                    if product.uom_id.compare(qty, 0.0) > 0:
+                        qty_by_move[move] = product.uom_id._compute_quantity(qty, move.product_uom)
+                        to_return -= qty
+
+            for picking in self.env['stock.picking'].union(*[m.picking_id for m in qty_by_move]):
+                wizard = self.env['stock.return.picking'].sudo().with_context(
+                    active_id=picking.id, active_ids=picking.ids, active_model='stock.picking',
+                ).create({'picking_id': picking.id})
+                for line in wizard.product_return_moves:
+                    line.quantity = qty_by_move.get(line.move_id, 0.0)
+                return_picking = wizard._create_return()
+                return_picking.with_context(skip_backorder=True).button_validate()
+                mo.message_post(body=_(
+                    "El material apartado que ya no se usa regresó a %(location)s con el traslado %(picking)s.",
+                    location=return_picking.location_dest_id.display_name,
+                    picking=return_picking.name,
+                ))
+            if qty_by_move and mo.state != 'done':
+                # La devolución suelta la reserva; se vuelve a tomar lo que sí se usa.
+                mo.move_raw_ids.filtered(lambda m: m.state not in ('done', 'cancel'))._action_assign()
+
+    def _request_missing_components(self):
+        """Tras devolver a mano material de una orden activa (por ejemplo, para cederlo
+        a otra), le crea un traslado pendiente nuevo para que pueda volver a apartarlo."""
+        for mo in self.sudo().with_context(clean_context(self.env.context)):
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or mo.state in ('draft', 'done', 'cancel'):
+                continue
+            raw_moves = mo.move_raw_ids.filtered(
+                lambda m: m.state not in ('done', 'cancel')
+                and m.product_id.is_storable
+                and m.location_id._child_of(pre_location)
+            )
+            previous_pickings = mo.picking_ids
+            procurements = []
+            for product, moves in raw_moves.grouped('product_id').items():
+                transfers = moves.move_orig_ids.filtered(
+                    lambda m: m.state != 'cancel' and m.location_dest_id._child_of(pre_location)
+                )
+                taken = (transfers.move_dest_ids - moves).filtered(
+                    lambda m: m.state == 'done' and m.location_id._child_of(pre_location)
+                )
+                # Lo ya apartado o en camino, menos lo que salió.
+                covered = sum(
+                    sum(m.move_line_ids.mapped('quantity_product_uom')) if m.state == 'done' else m.product_qty
+                    for m in transfers
+                ) - sum(taken.move_line_ids.mapped('quantity_product_uom'))
+                missing = sum(moves.mapped('product_qty')) - max(covered, 0.0)
+                for move in moves:
+                    qty = min(missing, move.product_qty)
+                    if product.uom_id.compare(qty, 0.0) <= 0:
+                        continue
+                    missing -= qty
+                    procurements.append(self.env['stock.rule'].Procurement(
+                        product, product.uom_id._compute_quantity(qty, move.product_uom), move.product_uom,
+                        move.location_id, move.reference, move.origin, move.company_id,
+                        move._prepare_procurement_values(),
+                    ))
+            if procurements:
+                self.env['stock.rule'].sudo().run(procurements)
+                mo.invalidate_recordset(['picking_ids'])
+                # No debe volver a tomar la pieza que se acaba de devolver.
+                (mo.picking_ids - previous_pickings).filtered(
+                    lambda p: p.state not in ('done', 'cancel')
+                ).do_unreserve()
+
+    def _get_set_aside_transfers(self):
+        return {mo.id: mo.sudo().move_raw_ids.move_orig_ids for mo in self}
+
+    def action_confirm(self):
+        res = super().action_confirm()
+        self._auto_set_aside_components()
+        return res
+
+    def _check_components_set_aside(self):
+        """Impide producir si algún material almacenable no está apartado completo
+        para esta orden. Solo cuenta lo que llegó a Pre-Producción con los traslados
+        de la propia orden, menos lo devuelto. Las piezas que estén ahí para otras
+        órdenes no cuentan."""
+        shortages = []
+        for mo in self.sudo():
+            if mo.state in ('done', 'cancel'):
+                continue
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location:
+                continue
+            # Solo lo que se consume desde Pre-Producción (fabricación en 2 pasos).
+            raw_moves = mo.move_raw_ids.filtered(
+                lambda m: m.state not in ('done', 'cancel')
+                and m.product_id.is_storable
+                and m.location_id._child_of(pre_location)
+            )
+            for product, moves in raw_moves.grouped('product_id').items():
+                required = 0.0
+                for move in moves:
+                    consumed = move.quantity if move.picked else 0.0
+                    required += self._convert_to_product_uom(
+                        max(move.product_uom_qty, consumed), move.product_uom, product,
+                    )
+
+                transfers = moves.move_orig_ids
+                received = transfers.filtered(
+                    lambda m: m.state == 'done' and m.location_dest_id._child_of(pre_location)
+                )
+                # Lo que ya salió de lo apartado: devoluciones y consumos anteriores.
+                taken = (transfers.move_dest_ids - moves).filtered(
+                    lambda m: m.state == 'done' and m.location_id._child_of(pre_location)
+                )
+                set_aside = max(
+                    sum(received.move_line_ids.mapped('quantity_product_uom'))
+                    - sum(taken.move_line_ids.mapped('quantity_product_uom')),
+                    0.0,
+                )
+                if product.uom_id.compare(set_aside, required) < 0:
+                    shortages.append(_(
+                        "• %(mo)s - %(product)s: requiere %(req).2f %(uom)s, "
+                        "apartado %(aside).2f, falta %(missing).2f.",
+                        mo=mo.name,
+                        product=product.display_name,
+                        req=required,
+                        uom=product.uom_id.name,
+                        aside=set_aside,
+                        missing=required - set_aside,
+                    ))
+
+        if shortages:
+            raise ValidationError(_(
+                "No se puede producir porque falta material por apartar para esta orden:\n\n%s\n\n"
+                "Valida el traslado pendiente de la orden cuando haya existencia en almacén.",
+                "\n".join(shortages),
+            ))
+
+    def _get_linked_apu(self):
+        self.ensure_one()
+        if self.is_apu_mo or self.apu_id or self.impsa_apu_id:
+            return self.apu_id or self.impsa_apu_id
+        return self.env['impsa.apu.survey']
+
+    @staticmethod
+    def _is_whole_number(value):
+        return abs((value or 0.0) - round(value or 0.0)) <= 1e-6
+
+    @api.model
+    def _get_view(self, view_id=None, view_type='form', **options):
+        arch, view = super()._get_view(view_id, view_type, **options)
+        if view_type == 'form':
+            change_qty_action = self.env.ref(
+                'mrp.action_change_production_qty', raise_if_not_found=False
+            )
+            change_qty_action_id = str(change_qty_action.id) if change_qty_action else None
+
+            # 1. Neutralizar cualquier botón/enlace que abra el modal "Cambiar cantidad por producir"
+            #    (en arch %(mrp.action_change_production_qty)d ya viene resuelto a su ID numérico).
+            for btn in list(arch.xpath("//button | //a[@type]")):
+                if btn.xpath("ancestor::field"):
+                    continue
+                btn_name = (btn.get('name') or '').strip()
+                inner_fields = btn.xpath(".//field[@name='product_qty']")
+                is_change_qty_btn = (
+                    bool(inner_fields)
+                    or 'change_production_qty' in btn_name
+                    or 'update_quantity' in btn_name
+                    or (change_qty_action_id and btn_name == change_qty_action_id)
+                )
+                if not is_change_qty_btn:
+                    continue
+                existing_inv = (btn.get('invisible') or '').strip()
+                if 'is_apu_mo' in existing_inv:
+                    continue
+                new_inv = f"({existing_inv}) or is_apu_mo" if existing_inv else "is_apu_mo"
+                span_inv = f"({existing_inv}) or not is_apu_mo" if existing_inv else "not is_apu_mo"
+                if inner_fields:
+                    span = etree.Element('span', {
+                        'invisible': span_inv,
+                        'class': 'oe_inline',
+                        'data-apu-ro-qty': '1',
+                    })
+                    ro_field = copy.deepcopy(inner_fields[0])
+                    ro_field.set('readonly', '1')
+                    ro_field.attrib.pop('widget', None)
+                    span.append(ro_field)
+                    btn.addnext(span)
+                btn.set('invisible', new_inv)
+
+            # 2. Bloquear todas las apariciones directas de product_qty (y si usa un widget
+            #    que abre el modal al hacer clic, sustituirlo por texto plano de solo lectura).
+            for node in list(arch.xpath("//field[@name='product_qty']")):
+                if (
+                    node.xpath("ancestor::field")
+                    or node.xpath("ancestor::button")
+                    or node.xpath("ancestor::a[@type]")
+                    or node.xpath("ancestor::span[@data-apu-ro-qty]")
+                ):
+                    continue
+                if node.get('widget'):
+                    existing_inv = (node.get('invisible') or '').strip()
+                    if 'is_apu_mo' in existing_inv:
+                        continue
+                    new_inv = f"({existing_inv}) or is_apu_mo" if existing_inv else "is_apu_mo"
+                    ro_inv = f"({existing_inv}) or not is_apu_mo" if existing_inv else "not is_apu_mo"
+                    ro_field = copy.deepcopy(node)
+                    ro_field.attrib.pop('widget', None)
+                    ro_field.set('readonly', '1')
+                    ro_field.set('invisible', ro_inv)
+                    node.addnext(ro_field)
+                    node.set('invisible', new_inv)
+                else:
+                    existing_ro = (node.get('readonly') or '').strip()
+                    if existing_ro in ('1', 'True', 'true') or 'is_apu_mo' in existing_ro:
+                        continue
+                    new_ro = f"({existing_ro}) or is_apu_mo" if existing_ro else "is_apu_mo"
+                    node.set('readonly', new_ro)
+        return arch, view
+
+    @api.onchange('qty_producing')
+    def _onchange_apu_qty_producing_rules(self):
+        if not self or self.state in ('done', 'cancel'):
+            return
+        apu = self._get_linked_apu()
+        if not apu:
+            return
+
+        rounding = self.product_uom_id.rounding or 0.0001
+        max_qty = self.product_qty or 0.0
+        qty = self.qty_producing or 0.0
+
+        if float_compare(qty, 0.0, precision_rounding=rounding) < 0:
+            self.qty_producing = max_qty
+            if hasattr(self, '_set_qty_producing'):
+                self._set_qty_producing()
+            return {
+                'warning': {
+                    'title': _('Cantidad no permitida'),
+                    'message': _('La cantidad de cilindros a producir no puede ser negativa.'),
+                }
+            }
+
+        if not self._is_whole_number(qty):
+            bad_qty = qty
+            corrected = (
+                float(min(max(int(round(bad_qty)), 1), int(round(max_qty))))
+                if max_qty >= 1.0
+                else max_qty
+            )
+            self.qty_producing = corrected
+            if hasattr(self, '_set_qty_producing'):
+                self._set_qty_producing()
+            return {
+                'warning': {
+                    'title': _('Solo cantidades enteras'),
+                    'message': _(
+                        "Esta orden pertenece al APU %(apu)s y solo permite cantidades enteras "
+                        "de cilindros (no se permite %(bad)g)."
+                    ) % {'apu': apu.name, 'bad': bad_qty},
+                }
+            }
+
+        if float_compare(qty, max_qty, precision_rounding=rounding) > 0:
+            bad_qty = qty
+            self.qty_producing = max_qty
+            if hasattr(self, '_set_qty_producing'):
+                self._set_qty_producing()
+            return {
+                'warning': {
+                    'title': _('Cantidad excede lo requerido'),
+                    'message': _(
+                        "Esta orden pertenece al APU %(apu)s y no puedes producir más cilindros "
+                        "(%(bad)g) de los requeridos en la orden (%(max)g)."
+                    ) % {'apu': apu.name, 'bad': bad_qty, 'max': max_qty},
+                }
+            }
+
+    @api.constrains('qty_producing', 'product_qty')
+    def _check_apu_mo_quantities(self):
+        for mo in self:
+            if mo.state in ('done', 'cancel'):
+                continue
+            apu = mo._get_linked_apu()
+            if not apu:
+                continue
+
+            rounding = mo.product_uom_id.rounding or 0.0001
+            qty_producing = mo.qty_producing if 'qty_producing' in mo._fields else 0.0
+
+            if not self._is_whole_number(mo.product_qty):
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) la cantidad total de cilindros "
+                    "debe ser un número entero (no se permite %(qty)g)."
+                ) % {'mo': mo.name, 'apu': apu.name, 'qty': mo.product_qty})
+
+            if float_compare(qty_producing, 0.0, precision_rounding=rounding) < 0:
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) la cantidad a producir "
+                    "no puede ser negativa."
+                ) % {'mo': mo.name, 'apu': apu.name})
+
+            if not self._is_whole_number(qty_producing):
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) solo se permiten cantidades "
+                    "enteras de cilindros a producir (no se permite %(qty)g)."
+                ) % {'mo': mo.name, 'apu': apu.name, 'qty': qty_producing})
+
+            if float_compare(qty_producing, mo.product_qty, precision_rounding=rounding) > 0:
+                raise ValidationError(_(
+                    "En la orden %(mo)s (vinculada al APU %(apu)s) no puedes producir más "
+                    "cilindros (%(qty)g) de los requeridos en la orden (%(max)g)."
+                ) % {
+                    'mo': mo.name,
+                    'apu': apu.name,
+                    'qty': qty_producing,
+                    'max': mo.product_qty,
+                })
+
+    def write(self, vals):
+        if 'product_qty' in vals and not self.env.context.get('allow_apu_mo_qty_split'):
+            new_qty = vals['product_qty']
+            for mo in self:
+                apu = mo._get_linked_apu()
+                if not apu:
+                    continue
+                rounding = mo.product_uom_id.rounding or 0.0001
+                if float_compare(new_qty, mo.product_qty, precision_rounding=rounding) != 0:
+                    raise ValidationError(_(
+                        "No puedes modificar la cantidad total de cilindros (de %(old)g a %(new)g) "
+                        "en la orden %(mo)s porque está vinculada al APU %(apu)s. "
+                        "La cantidad de cilindros solo se define desde el APU."
+                    ) % {
+                        'old': mo.product_qty,
+                        'new': new_qty,
+                        'mo': mo.name,
+                        'apu': apu.name,
+                    })
+        res = super().write(vals)
+        if 'move_raw_ids' in vals:
+            # Si cambiaron los materiales: aparta lo que falte y regresa lo que sobre.
+            self._auto_set_aside_components()
+            self._return_set_aside_components(self._get_set_aside_transfers())
+        return res
+
+    def _split_productions(self, *args, **kwargs):
+        return super(
+            MrpProductionUnbuildControl,
+            self.with_context(allow_apu_mo_qty_split=True),
+        )._split_productions(*args, **kwargs)
+
     def button_mark_done(self):
+        self._check_apu_mo_quantities()
+        self._check_components_set_aside()
         self._check_raw_materials_stock_availability(include_unpicked=True)
-        return super().button_mark_done()
+        transfers_by_mo = self._get_set_aside_transfers()
+        res = super().button_mark_done()
+        # Si se consumió menos de lo apartado, el sobrante regresa a almacén.
+        self.filtered(lambda mo: mo.state == 'done')._return_set_aside_components(transfers_by_mo)
+        return res
 
     def _post_inventory(self, *args, **kwargs):
+        self._check_apu_mo_quantities()
+        self._check_components_set_aside()
         self._check_raw_materials_stock_availability(include_unpicked=False)
         return super()._post_inventory(*args, **kwargs)
 
     def action_cancel(self):
+        # Odoo borra la liga con los traslados al cancelar; hay que leerla antes.
+        transfers_by_mo = self._get_set_aside_transfers()
         res = super().action_cancel()
+        self._return_set_aside_components(transfers_by_mo)
         if self.env.context.get('skip_sale_reset_on_mo_cancel'):
             return res
 
@@ -882,3 +1307,63 @@ class CylinderSurveyLostRibbon(models.Model):
     def _compute_is_crm_lost(self):
         for rec in self:
             rec.is_crm_lost = bool(rec.lead_id and rec.lead_id.sudo().stage_id.stage_type == 'lost')
+
+
+
+
+class StockPickingSetAside(models.Model):
+    _inherit = 'stock.picking'
+
+    def _check_set_aside_real_stock(self):
+        """Impide que un traslado de fabricación (almacén -> Pre-Producción) mueva
+        más piezas de las que hay libres, aunque la cantidad se escriba a mano."""
+        requested = {}
+        for picking in self.sudo():
+            pre_location = picking.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or picking.state in ('done', 'cancel'):
+                continue
+            lines = picking.move_line_ids.filtered(
+                lambda l: l.state not in ('done', 'cancel')
+                and l.product_id.is_storable
+                and l.location_id.usage == 'internal'
+                and l.location_dest_id._child_of(pre_location)
+                and not l.location_id._child_of(pre_location)
+            )
+            # Si hay líneas marcadas, Odoo solo mueve esas.
+            for line in lines.filtered('picked') or lines:
+                key = (line.product_id, line.location_id, line.lot_id, line.package_id, line.owner_id)
+                requested[key] = requested.get(key, 0.0) + line.quantity_product_uom
+
+        shortages = []
+        for (product, location, lot, package, owner), qty in requested.items():
+            quants = self.env['stock.quant'].sudo()._gather(
+                product, location, lot_id=lot, package_id=package, owner_id=owner, strict=True,
+            )
+            # Lo reservado incluye a estos mismos traslados; se suma para no contarlos en contra.
+            free = sum(quants.mapped('quantity')) - sum(quants.mapped('reserved_quantity')) + qty
+            if product.uom_id.compare(qty, free) > 0:
+                shortages.append(_(
+                    "• %(product)s%(lot)s: quieres mover %(qty).2f %(uom)s y solo hay %(free).2f libres en %(location)s.",
+                    product=product.display_name,
+                    lot=_(" (Lote/Serie: %s)", lot.name) if lot else "",
+                    qty=qty,
+                    uom=product.uom_id.name,
+                    free=max(free, 0.0),
+                    location=location.display_name,
+                ))
+        if shortages:
+            raise ValidationError(_(
+                "No se puede validar el traslado porque no hay existencia suficiente:\n\n%s\n\n"
+                "Si el material ya está físicamente, registra primero su entrada al inventario.",
+                "\n".join(shortages),
+            ))
+
+    def _action_done(self):
+        self._check_set_aside_real_stock()
+        res = super()._action_done()
+        # Si se devolvió material de una orden activa, se le pide de nuevo.
+        returned_moves = self.sudo().move_ids.filtered(
+            lambda m: m.state == 'done' and m.origin_returned_move_id
+        )
+        returned_moves.origin_returned_move_id.move_dest_ids.raw_material_production_id._request_missing_components()
+        return res

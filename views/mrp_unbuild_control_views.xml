@@ -15,6 +15,9 @@
             <xpath expr="//button[@name='action_start']" position="attributes">
                 <attribute name="invisible" add="is_apu_mo" separator=" or "/>
             </xpath>
+            <xpath expr="//field[@name='product_qty']" position="attributes">
+                <attribute name="readonly" add="is_apu_mo" separator=" or "/>
+            </xpath>
             <xpath expr="//field[@name='move_raw_ids']" position="before">
                 <div class="bg-200 fw-bold px-3 py-2 border-top border-bottom mb-1"
                      invisible="not is_apu_mo">
