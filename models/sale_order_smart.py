@@ -398,14 +398,19 @@ class SaleOrderSmart(models.Model):
         compute="_compute_entrega_pendiente",
     )
 
-    @api.depends("state", "picking_ids.state", "picking_ids.picking_type_code")
+    @api.depends("state", "opportunity_id.selection_type",
+                 "picking_ids.state", "picking_ids.picking_type_code")
     def _compute_entrega_pendiente(self):
         for order in self:
             entregas = order.picking_ids.filtered(
                 lambda p: p.picking_type_code == "outgoing"
                 and p.state not in ("done", "cancel")
             )
-            order.entrega_pendiente = order.state == "sale" and bool(entregas)
+            order.entrega_pendiente = (
+                order.state == "sale"
+                and bool(entregas)
+                and order._es_material_linea()
+            )
 
 
 # ══ NUEVO: FOLIO ORDV EN LA ENTREGA ═════════════════════════════════
