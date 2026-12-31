@@ -161,6 +161,10 @@ class MrpProductionUnbuildControl(models.Model):
         action = super().button_unbuild()
         ctx = dict(action.get('context') or {})
         ctx['default_product_qty'] = self.remaining_unbuild_qty
+        # En 2 pasos Odoo regresaría los materiales a Pre-Producción; van a almacén.
+        warehouse = self.picking_type_id.warehouse_id
+        if warehouse.pbm_loc_id and self.location_src_id._child_of(warehouse.pbm_loc_id):
+            ctx['default_location_dest_id'] = warehouse.lot_stock_id.id
         action['context'] = ctx
         return action
 
@@ -366,6 +370,58 @@ class MrpProductionUnbuildControl(models.Model):
                 if has_reserved:
                     # Con skip_backorder no pregunta: deja lo que falta en otro traslado.
                     picking.with_context(skip_backorder=True).button_validate()
+
+    def _return_set_aside_components(self, transfers_by_mo):
+        """Al cancelar la orden, cancela los traslados pendientes y regresa a almacén
+        lo que estaba apartado en Pre-Producción y no se consumió."""
+        for mo in self.sudo().with_context(clean_context(self.env.context)):
+            pre_location = mo.picking_type_id.warehouse_id.pbm_loc_id
+            if not pre_location or mo.state != 'cancel':
+                continue
+            transfers = transfers_by_mo[mo.id].filtered(
+                lambda m: m.location_dest_id._child_of(pre_location)
+            )
+            transfers.filtered(
+                lambda m: m.state not in ('done', 'cancel')
+                and all(dest.state == 'cancel' for dest in m.move_dest_ids)
+            )._action_cancel()
+
+            qty_by_move = {}
+            for product, moves in transfers.filtered(
+                lambda m: m.state == 'done' and m.product_id.is_storable
+            ).grouped('product_id').items():
+                # Sale de lo apartado: lo devuelto, lo consumido y lo que use otra orden activa.
+                used_moves = moves.move_dest_ids.filtered(
+                    lambda m: m.state != 'cancel' and m.location_id._child_of(pre_location)
+                )
+                to_return = sum(moves.move_line_ids.mapped('quantity_product_uom')) - sum(
+                    sum(m.move_line_ids.mapped('quantity_product_uom')) if m.state == 'done' else m.product_qty
+                    for m in used_moves
+                )
+                for move in moves:
+                    returned = sum(
+                        m.product_uom._compute_quantity(m.quantity, move.product_uom)
+                        for m in move.returned_move_ids if m.state != 'cancel'
+                    )
+                    available = move.product_uom._compute_quantity(move.quantity - returned, product.uom_id)
+                    qty = min(available, to_return)
+                    if product.uom_id.compare(qty, 0.0) > 0:
+                        qty_by_move[move] = product.uom_id._compute_quantity(qty, move.product_uom)
+                        to_return -= qty
+
+            for picking in self.env['stock.picking'].union(*[m.picking_id for m in qty_by_move]):
+                wizard = self.env['stock.return.picking'].sudo().with_context(
+                    active_id=picking.id, active_ids=picking.ids, active_model='stock.picking',
+                ).create({'picking_id': picking.id})
+                for line in wizard.product_return_moves:
+                    line.quantity = qty_by_move.get(line.move_id, 0.0)
+                return_picking = wizard._create_return()
+                return_picking.with_context(skip_backorder=True).button_validate()
+                mo.message_post(body=_(
+                    "Orden cancelada: el material apartado regresó a %(location)s con el traslado %(picking)s.",
+                    location=return_picking.location_dest_id.display_name,
+                    picking=return_picking.name,
+                ))
 
     def action_confirm(self):
         res = super().action_confirm()
@@ -655,7 +711,10 @@ class MrpProductionUnbuildControl(models.Model):
         return super()._post_inventory(*args, **kwargs)
 
     def action_cancel(self):
+        # Odoo borra la liga con los traslados al cancelar; hay que leerla antes.
+        transfers_by_mo = {mo.id: mo.sudo().move_raw_ids.move_orig_ids for mo in self}
         res = super().action_cancel()
+        self._return_set_aside_components(transfers_by_mo)
         if self.env.context.get('skip_sale_reset_on_mo_cancel'):
             return res
 
